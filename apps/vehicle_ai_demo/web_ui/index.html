@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VehicleMind · LangGraph 智能座舱 Agent</title>
+  <title>VehicleMind · 闭环座舱 Agent</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/graph.js" defer></script>
   <script src="/cockpit.js" defer></script>
@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="header">
-    <div class="brand" title="本地演示 · 模拟车机"><span class="brand-mark">VM</span><strong>VehicleMind</strong></div>
+    <div class="brand" title="闭环座舱 Agent · 本地模拟车机"><span class="brand-mark">VM</span><strong>VehicleMind</strong></div>
     <div class="header-controls">
       <span class="connection"><span class="connection-dot" id="connection-dot"></span><span id="connection">连接中</span><span class="connection-mode">本地演示</span></span>
       <select id="provider" aria-label="新会话模型" title="选择模型后点击新会话；当前会话模型显示在对话面板"><option value="scripted">离线脚本</option><option value="qwen">Qwen</option><option value="glm">GLM</option></select>
@@ -20,13 +20,13 @@
     </div>
   </header>
   <main>
-    <section class="product-intro"><div><span class="eyebrow">LANGGRAPH AGENT / 模拟车机</span><h1>一句话，协同整个座舱。</h1><p>把自然语言变成可确认、可追踪、可回读的车机操作。</p></div><div class="value-points"><span><b>01 跨域协作</b>拆解任务，串联座舱能力</span><span><b>02 确认后执行</b>敏感动作等待人工授权</span><span><b>03 状态回读</b>执行回执与车机状态对照</span></div></section>
+    <section class="product-intro"><div class="intro-copy"><span class="eyebrow">CLOSED-LOOP COCKPIT AGENT / LOCAL SIMULATION</span><h1>让 Agent 完成任务，而不是只调用一次工具。</h1><p>VehicleMind 把持续感知、任务状态、安全执行和结果反馈连成一条可观察的闭环。</p></div><div class="value-points"><span><b>01 发现任务</b>从驾驶员、车辆和道路状态中识别需要处理的事件</span><span><b>02 安全执行</b>把技能送入确定性安全监督和用户确认门</span><span><b>03 验证结果</b>回读状态，失败后重试、恢复或重新规划</span></div></section><section class="core-scenarios"><div class="scenario-intro"><span class="eyebrow">START WITH A SCENARIO</span><h2>这个 Agent 解决三个具体问题</h2><p>点击左侧示例，观察从事件到 Mission、技能执行和结果反馈的完整过程。</p></div><div class="scenario-cards"><article><span>01</span><strong>疲劳后主动规划休息</strong><p>检测疲劳，创建 RestStopMission，确认后导航。</p></article><article><span>02</span><strong>行驶中拦截危险动作</strong><p>读取车辆状态，拒绝开门等不安全操作。</p></article><article><span>03</span><strong>执行失败后继续处理</strong><p>保存失败状态，有限重试或重新规划。</p></article></div></section>
     <div id="error" role="alert" hidden></div>
     <div class="workspace">
       <aside class="console panel">
-        <div class="panel-heading"><h2>对话</h2><span id="model-status" class="model-status">离线脚本 · 模拟车机</span></div>
+        <div class="panel-heading"><h2>从一个任务开始</h2><span id="model-status" class="model-status">离线脚本 · 模拟车机</span></div>
         <div id="conversation" class="conversation" role="log" aria-label="请求与回复">
-          <p class="empty-chat">输入请求或点击示例，观察 Agent 的真实节点流转。</p>
+          <p class="empty-chat">选择一个场景，观察 Agent 如何从状态变化走到已验证结果。</p>
         </div>
         <section id="pending" class="pending" hidden aria-label="待确认操作">
           <div class="pending-heading"><span class="pending-badge">等待确认</span><span id="expiry"></span></div>
@@ -35,13 +35,13 @@
           <details class="pending-details"><summary>参数与动作 ID</summary><pre id="pending-arguments"></pre></details>
           <div class="pending-actions"><button id="confirm" class="primary">确认执行</button><button id="reject" class="secondary">拒绝</button></div>
         </section>
-        <div class="examples" aria-label="示例请求"><button data-example="副驾有点冷，把副驾温度设为26度并打开座椅加热">副驾舒适联动</button><button data-example="前挡起雾了，帮我除雾">前挡除雾</button><button data-example="检查电量，寻找充电站并导航">补能导航</button><button data-example="播放轻音乐">播放轻音乐</button><button data-example="给家人打电话">呼叫家人</button><button data-example="接听电话">接听电话</button><button data-example="挂断电话">挂断电话</button><button data-example="保存通勤配置">保存通勤配置</button><button data-example="恢复通勤配置">恢复通勤配置</button><button data-example="把音量设为40">音量 40</button><button data-example="帮我找附近服务区并导航">服务区导航</button><button data-example="打开驾驶员车窗">开车窗</button><button data-example="把温度设为22度">调温度</button><button data-example="查询车辆状态">查状态</button></div>
+        <div class="examples" aria-label="核心场景请求"><button class="scenario-example" data-example="检测驾驶员疲劳，帮我找附近服务区并导航">疲劳 → 休息任务</button><button class="scenario-example" data-example="打开驾驶员车窗">行驶中危险动作</button><button class="scenario-example" data-example="把温度设为22度">调节车内温度</button><button data-example="检查电量，寻找充电站并导航">补能导航</button><button data-example="播放轻音乐">播放音乐</button><button data-example="查询车辆状态">查询状态</button></div>
         <form id="chat-form"><label class="sr-only" for="request">输入请求</label><textarea id="request" rows="2" placeholder="例如：帮我找附近服务区并导航" maxlength="4000"></textarea><span id="speech-status" role="status"></span><div class="composer-footer"><span>Enter 发送 · Shift + Enter 换行</span><div class="composer-actions"><button id="microphone" type="button" disabled title="录制真实音频并在本地转写；可编辑识别文字后点击发送">麦克风</button><button id="voice-send" type="button" title="将输入文字作为模拟语音识别结果提交，不录制真实音频">模拟语音</button><button class="primary" id="send" type="submit">发送</button></div></div></form>
         <code id="thread-id" class="thread-id"></code>
       </aside>
       <section class="execution">
         <nav class="view-tabs" aria-label="座舱视图"><button data-view="overview" aria-pressed="true">座舱总览</button><button data-view="workflow" aria-pressed="false">工作流</button><button data-view="sdk" aria-pressed="false">SDK 能力</button><span id="sdk-stats">正在连接车机</span></nav>
-        <section id="view-overview" class="cockpit-view"><div class="cockpit-banner"><div><span class="eyebrow">LIVE DIGITAL COCKPIT</span><h2>座舱实时状态</h2><p>数据来源：模拟车机 · 浏览器感知为模拟事件</p></div><span id="cockpit-revision" class="status">等待状态</span></div><div id="domain-cards" class="domain-grid"></div><section class="panel receipts-panel"><div class="panel-heading"><h2>车机执行回执</h2><span class="model-status">命令结果与状态回读</span></div><div id="command-receipts" class="receipts"></div></section><section class="panel simulator-panel"><div class="panel-heading"><h2>模拟环境</h2><span class="model-status">注入场景，观察约束与联动</span></div><section id="mission-panel" class="mission-panel"><div class="panel-heading"><h3>Mission</h3><span id="mission-status" class="status">暂无活动任务</span></div><p id="mission-summary">触发疲劳或安全事件后，Mission 会出现在这里。</p><div id="mission-actions" class="sim-controls"><button data-mission-command="accept">接受建议</button><button data-mission-command="pause">暂停</button><button data-mission-command="resume">恢复</button><button data-mission-command="cancel">取消</button></div><pre id="mission-timeline"></pre></section><div class="sim-controls"><button data-sim="advance">推进 60 秒</button><button data-sim="driving">开始行驶</button><button data-sim="park">切回驻车</button><button data-sim="low_battery">低电量</button><button data-sim="fatigue">驾驶员疲劳</button><button data-sim="normal">恢复正常感知</button><button data-sim="incoming_call">模拟来电</button><button data-sim="plug">接入充电枪</button><button data-sim="unplug">拔出充电枪</button></div><details class="fault-controls"><summary>注入单次工具故障</summary><div><select id="fault-tool" aria-label="故障目标能力"></select><select id="fault-mode" aria-label="故障类型"><option value="DEVICE_UNAVAILABLE">设备不可用</option><option value="TIMEOUT_BEFORE">执行前超时</option><option value="TIMEOUT_AFTER">执行后超时</option></select><button id="inject-fault">注入故障</button></div></details><div id="cockpit-events" class="cockpit-events"></div></section></section>
+        <section id="view-overview" class="cockpit-view"><div class="cockpit-banner"><div><span class="eyebrow">LIVE DIGITAL COCKPIT</span><h2>座舱实时状态</h2><p>数据来源：模拟车机 · 浏览器感知为模拟事件</p></div><span id="cockpit-revision" class="status">等待状态</span></div><div id="domain-cards" class="domain-grid"></div><section class="panel receipts-panel"><div class="panel-heading"><h2>车机执行回执</h2><span class="model-status">命令结果与状态回读</span></div><div id="command-receipts" class="receipts"></div></section><section class="panel simulator-panel"><div class="panel-heading"><h2>模拟环境</h2><span class="model-status">三个场景 + 本地模拟故障</span></div><section id="mission-panel" class="mission-panel"><div class="panel-heading"><h3>Mission</h3><span id="mission-status" class="status">暂无活动任务</span></div><p id="mission-summary">选择“疲劳 → 休息任务”或注入环境事件，Mission 会出现在这里。</p><div id="mission-actions" class="sim-controls"><button data-mission-command="accept">接受建议</button><button data-mission-command="pause">暂停</button><button data-mission-command="resume">恢复</button><button data-mission-command="cancel">取消</button></div><pre id="mission-timeline"></pre></section><div class="sim-controls"><button data-sim="advance">推进 60 秒</button><button data-sim="driving">开始行驶</button><button data-sim="park">切回驻车</button><button data-sim="low_battery">低电量</button><button data-sim="fatigue">驾驶员疲劳</button><button data-sim="normal">恢复正常感知</button><button data-sim="incoming_call">模拟来电</button><button data-sim="plug">接入充电枪</button><button data-sim="unplug">拔出充电枪</button></div><details class="fault-controls"><summary>注入单次工具故障</summary><div><select id="fault-tool" aria-label="故障目标能力"></select><select id="fault-mode" aria-label="故障类型"><option value="DEVICE_UNAVAILABLE">设备不可用</option><option value="TIMEOUT_BEFORE">执行前超时</option><option value="TIMEOUT_AFTER">执行后超时</option></select><button id="inject-fault">注入故障</button></div></details><div id="cockpit-events" class="cockpit-events"></div></section></section>
         <section id="view-sdk" class="cockpit-view" hidden><div class="cockpit-banner"><div><span class="eyebrow">VENDOR-NEUTRAL SDK</span><h2>从能力到 Agent 操作</h2><p>按目录填写参数，提交至现有工作流；敏感操作仍需人工确认。</p></div></div><div class="panel sdk-explorer"><label for="sdk-domain">选择能力域</label><select id="sdk-domain"></select><label for="sdk-capability">选择能力</label><select id="sdk-capability"></select><p id="sdk-description"></p><span id="sdk-policy" class="status"></span><form id="sdk-form"><div id="sdk-fields"></div><button id="sdk-submit" class="primary" type="submit">提交给 Agent</button></form><p class="sdk-note">麦克风支持本地语音转写；电话、媒体播放和语音播报仍为模拟。感知写入由模拟环境或外部输入提供。</p></div></section>
         <section id="view-workflow" class="cockpit-view workflow-view" hidden>
         <section class="graph-panel panel">
