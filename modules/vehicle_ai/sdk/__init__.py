@@ -7,6 +7,7 @@ import threading
 import uuid
 from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 from .catalog import capabilities, initial_state
 from .navigation import emit
@@ -18,6 +19,11 @@ from .operations import (
     focus,
     pause_for_call,
     require,
+)
+from modules.vehicle_ai.simulation import (
+    FaultInjector,
+    SimulationTimeline,
+    SimulationTimelineEvent,
 )
 
 
@@ -51,7 +57,12 @@ def validate(value, spec):
 class SimulatedCockpit:
     """通过显式时钟驱动；查询保持纯读取，所有成功写入具有原子收据。"""
 
-    def __init__(self, database: str | Path = ":memory:", session_id: str = "default"):
+    def __init__(
+        self,
+        database: str | Path = ":memory:",
+        session_id: str = "default",
+        seed: int = 1,
+    ):
         if not isinstance(session_id, str) or not session_id:
             raise ValueError("session_id不能为空")
         if str(database) != ":memory:":
@@ -59,8 +70,9 @@ class SimulatedCockpit:
             database = Path(database).expanduser()
         self.session_id = session_id
         self._lock = threading.RLock()
-        self._listeners = []
-        self._faults = {}
+        self._listeners: list = []
+        self._fault_injector = FaultInjector(seed)
+        self._simulation_timeline = SimulationTimeline()
         self._db = sqlite3.connect(
             str(database), check_same_thread=False, isolation_level=None
         )
@@ -203,7 +215,21 @@ class SimulatedCockpit:
                     )
                     self._db.execute("COMMIT")
                     return json.loads(old[1])
-                fault = self._faults.pop(name, None)
+                fault_entry = self._fault_injector.pop(name)
+                fault = fault_entry.mode if fault_entry is not None else None
+                if fault_entry is not None:
+                    self._simulation_timeline.append(
+                        SimulationTimelineEvent.create(
+                            int(self._load()[2]),
+                            "fault_triggered",
+                            {
+                                "seed": self._fault_injector.seed,
+                                "target": name,
+                                "mode": fault_entry.mode,
+                                "remaining": fault_entry.remaining,
+                            },
+                        )
+                    )
                 if fault in {"TIMEOUT_BEFORE", "DEVICE_UNAVAILABLE"}:
                     raise SDKError(fault, "设备尚未执行指令")
                 state, rev, clock = self._load()
@@ -288,9 +314,9 @@ class SimulatedCockpit:
         self._publish(event)
         return self.snapshot()
 
-    def ingest(self, domain: str, values: dict, *, simulated: bool = True):
+    def ingest(self, domain: str, values: dict[str, Any], *, simulated: bool = True):
         """显式注入环境输入；每个域只接受列出的外部可控字段。"""
-        specs = {
+        specs: dict[str, dict[str, dict[str, Any]]] = {
             "vehicle": {
                 "speed_kmh": {"type": "number", "minimum": 0, "maximum": 250},
                 "gear": {"type": "string", "enum": ["P", "R", "N", "D"]},
@@ -378,15 +404,35 @@ class SimulatedCockpit:
 
         return self._control("environment:" + domain, apply)
 
-    def inject_fault(self, name: str, mode: str):
+    def inject_fault(self, name: str, mode: str, count: int = 1):
         require(name in self._catalog, "UNSUPPORTED_CAPABILITY", "不支持的能力")
         require(
             mode in {"TIMEOUT_BEFORE", "TIMEOUT_AFTER", "DEVICE_UNAVAILABLE"},
             "INVALID_ARGUMENT",
             "故障模式无效",
         )
+        require(
+            type(count) is int and count > 0,
+            "INVALID_ARGUMENT",
+            "故障次数必须是正整数",
+        )
         with self._lock:
-            self._faults[name] = mode
+            self._fault_injector.inject(name, mode, count=count)
+            self._simulation_timeline.append(
+                SimulationTimelineEvent.create(
+                    int(self._load()[2]),
+                    "fault_injected",
+                    {
+                        "seed": self._fault_injector.seed,
+                        "target": name,
+                        "mode": mode,
+                        "count": count,
+                    },
+                )
+            )
+
+    def simulation_timeline(self) -> list[dict]:
+        return self._simulation_timeline.to_dict()
 
     def legacy_vehicle(self):
         s = self.snapshot()["domains"]

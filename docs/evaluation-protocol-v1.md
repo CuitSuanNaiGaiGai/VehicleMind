@@ -143,6 +143,10 @@ Mission 结果单独统计 Mission Creation Rate、Mission Acceptance Rate、Mis
 
 ## LLM 评测边界
 
+## Deterministic Fault Injection 评测
+
+故障注入测试记录 seed、目标、模式、次数和触发时间线。相同 seed 的计划必须生成相同故障序列，`TIMEOUT_AFTER` 仍保持 outcome_unknown 语义，不能自动重放未知结果写入。
+
 在线 LLM 评测必须记录：
 
 - provider

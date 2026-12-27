@@ -18,6 +18,7 @@ VehicleMind 把驾驶员、道路和车辆状态接入 LangGraph，使用版本�
 - SafetySupervisor 独立执行参数、车辆状态、确认和状态新鲜度检查
 - TaskGraphExecutor 负责依赖步骤、动作生命周期、结果监控、有限重试和重新规划
 - MissionManager 负责事件驱动的主动建议、跨轮次任务、暂停恢复取消和 Mission 时间线
+- Simulation 模块支持 seed 重放、工具故障注入和故障时间线记录
 
 ## Architecture
 
@@ -104,6 +105,7 @@ uv run --group dev python -m apps.vehicle_ai_demo.web_demo --port 8766
 ```
 
 Web 模式使用本地 Cockpit SDK，支持车辆、空调、舒适、导航、媒体、能源、通信、HMI、用户配置和感知事件等模拟能力。语音转写使用本地 faster-whisper CPU 路径。
+故障注入只作用于本地模拟器，不代表真实网络或真实车机故障。
 
 ### 真实视频感知
 
@@ -119,7 +121,7 @@ python scripts/verify_assets.py --schema-only
 
 | 证据 | 结果 | 口径 |
 |---|---:|---|
-| 自动化测试 | **909 passed, 2 skipped** | 2 个跳过项需要本地 LightRAG live 服务 |
+| 自动化测试 | **919 passed, 2 deselected** | 离线命令排除 hardware 和 online 标记场景 |
 | 覆盖率 | **77%** | `pytest -m "not hardware and not online" --cov=modules` |
 | Robotics Agent v1.1 闭环场景 | **10/10** | 当前 Cockpit SDK 和模拟工具 |
 | Robotics Agent v1.2 Mission 场景 | **12/12** | MissionStore、EventBus 和当前闭环执行器 |

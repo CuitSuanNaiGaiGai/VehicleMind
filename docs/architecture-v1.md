@@ -166,3 +166,9 @@ Mission 是跨轮次的任务容器，保存 mission_id、mission_type、goal、
 - 恢复前重新检查 WorldState stale_sources
 
 Mission 不直接调用工具。接受后的任务仍然要经过 TaskGraph、SkillRegistry、SafetySupervisor、ActionLifecycle 和 ExecutionMonitor。
+
+## Deterministic Fault Injection
+
+`FaultInjector` 接受 seed、目标、故障模式、次数和可选步骤。`SimulatedCockpit` 复用这一注入器，并把 `fault_injected` 与 `fault_triggered` 写入 `SimulationTimeline`。同一 seed 和注入计划可以重放相同的故障序列。
+
+当前故障模式包括 `TIMEOUT_BEFORE`、`TIMEOUT_AFTER` 和 `DEVICE_UNAVAILABLE`。故障只影响本地模拟执行器，不能被描述为真实网络或真实车机故障。动态世界状态仍由 `DynamicWorld` 保存车辆速度、驾驶员风险、道路实体和仿真时间。
