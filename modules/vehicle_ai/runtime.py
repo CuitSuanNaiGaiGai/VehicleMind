@@ -217,6 +217,7 @@ class VehicleMindRuntime(RuntimeWorldMethods):
             execution_monitor=self.execution_monitor,
             mission_manager=self.mission_manager,
         )
+        self.agent.comfort_mission_executor = self.execute_comfort_mission
         recommendation = AgentPolicy.from_yaml().recommendation
         if not enable_event_recommendations:
             recommendation = RecommendationPolicy(

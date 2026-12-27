@@ -108,15 +108,59 @@ class MissionManager:
             updated_at_ms=now,
             trigger_event_id=trigger_event_id,
             recovery_budget=1,
-            metadata={"proposal_reason": proposal.reason, **(metadata or {})},
+            metadata={
+                "proposal_reason": proposal.reason,
+                **proposal.metadata,
+                **(metadata or {}),
+            },
         )
         if proposal.mission_type == "RestStopMission":
             task = TaskPlanner().rest_area_task()
             mission.task_id = task.task_id
             mission.metadata["task_graph"] = task.to_dict()
+        elif proposal.mission_type == "ComfortMission":
+            preferred = self.world_store.current.vehicle.get("target_temperature_c")
+            if isinstance(preferred, (int, float)) and 16 <= preferred <= 30:
+                mission.metadata["preferred_temperature_c"] = preferred
+                mission.metadata["preference_source"] = "current_cockpit_target"
+            target = mission.metadata.get("target_temperature_c", preferred)
+            if not isinstance(target, (int, float)) or not 16 <= target <= 30:
+                target = 24.0
+            task = TaskPlanner().comfort_task(float(target))
+            mission.task_id = task.task_id
+            mission.metadata["target_temperature_c"] = float(target)
+            mission.metadata["task_graph"] = task.to_dict()
         self.store.save(mission)
         self.timeline(mission, "mission_proposed", payload={"reason": proposal.reason})
         return mission
+
+    def create_explicit_comfort_mission(
+        self, target_temperature_c: float, *, user_intent: str = ""
+    ) -> Mission:
+        """把用户明确的调温请求登记为舒适任务候选。"""
+
+        target = float(target_temperature_c)
+        if not 16 <= target <= 30:
+            raise ValueError("comfort target temperature must be between 16 and 30")
+        for mission in self.active():
+            if (
+                mission.mission_type == "ComfortMission"
+                and mission.metadata.get("target_temperature_c") == target
+            ):
+                return mission
+        return self.create_proposal(
+            MissionProposal(
+                mission_type="ComfortMission",
+                goal="按用户请求调整车内温度并验证空调状态",
+                priority=50,
+                reason="用户明确请求调整温度",
+                metadata={
+                    "target_temperature_c": target,
+                    "request_source": "user",
+                },
+            ),
+            metadata={"user_intent": user_intent},
+        )
 
     def get(self, mission_id: str) -> Mission | None:
         return self.store.get(mission_id)
@@ -448,6 +492,11 @@ class MissionManager:
         ):
             self.accept(mission.mission_id)
             return f"已接受 Mission：{mission.goal}。"
+        if normalized in {"拒绝建议", "拒绝任务", "暂时不要"}:
+            if mission.status is MissionStatus.PROPOSED:
+                self.cancel(mission.mission_id)
+                return "已拒绝当前 Mission 建议。"
+            return "当前 Mission 已经开始，无法按建议拒绝。"
         if normalized in {"暂停当前任务", "暂停任务"}:
             self.pause(mission.mission_id)
             return "当前 Mission 已暂停，不会继续发出新的写动作。"

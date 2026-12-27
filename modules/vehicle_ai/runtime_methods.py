@@ -219,7 +219,11 @@ class RuntimeWorldMethods:
         if pending_before_start is not None:
             return self.mission_manager.get(mission.mission_id) or mission
 
-        task = TaskPlanner().rest_area_task()
+        if mission.mission_type == "ComfortMission":
+            target = float(mission.metadata.get("target_temperature_c", 24.0))
+            task = TaskPlanner().comfort_task(target)
+        else:
+            task = TaskPlanner().rest_area_task()
         task.task_id = mission.task_id or task.task_id
         executor = TaskGraphExecutor(
             self.skill_registry,
@@ -255,6 +259,10 @@ class RuntimeWorldMethods:
             task.status = TaskStatus.PLANNED
             result = executor.run(task, user_intent=mission.goal)
         updated = self.mission_manager.update_task(mission.mission_id, result.task)
+        updated.metadata["last_result"] = (
+            result.last_result.to_dict() if result.last_result is not None else None
+        )
+        self.mission_manager.store.save(updated)
         if result.task.status.value == "AWAITING_CONFIRMATION":
             updated = self.mission_manager.transition(
                 mission.mission_id,
@@ -291,10 +299,45 @@ class RuntimeWorldMethods:
         if (
             before is not None
             and before.status.value == "PROPOSED"
-            and mission.mission_type == "RestStopMission"
+            and mission.mission_type in {"RestStopMission", "ComfortMission"}
         ):
             mission = self.start_mission(mission)
         return mission
+
+    def execute_comfort_mission(
+        self, target_temperature_c: float, *, user_intent: str = ""
+    ) -> ToolResult:
+        """执行用户明确请求的 ComfortMission，并返回最后一次技能结果。"""
+
+        mission = self.mission_manager.create_explicit_comfort_mission(
+            target_temperature_c, user_intent=user_intent
+        )
+        if mission.status.value == "PROPOSED":
+            mission = self.mission_manager.accept(mission.mission_id)
+        if mission.status.value != "RUNNING":
+            return ToolResult(
+                False,
+                "ComfortMission 当前无法开始。",
+                error=mission.reason or "MISSION_NOT_RUNNABLE",
+                data={"mission_id": mission.mission_id},
+            )
+        updated = self.start_mission(mission)
+        last_result = updated.metadata.get("last_result")
+        if not isinstance(last_result, dict):
+            return ToolResult(
+                False,
+                "ComfortMission 未产生执行结果。",
+                error=updated.reason or "MISSION_TASK_FAILED",
+                data={"mission_id": updated.mission_id},
+            )
+        result = ToolResult(
+            bool(last_result.get("success")),
+            str(last_result.get("message", "")),
+            data=dict(last_result.get("data", {})),
+            error=last_result.get("error"),
+        )
+        result.data["mission_id"] = updated.mission_id
+        return result
 
     def _refresh_waiting_mission_after_world_update(self) -> None:
         for mission in self.mission_manager.active():

@@ -43,3 +43,32 @@ class TaskPlanner:
                 ),
             ],
         )
+
+    def comfort_task(self, target_temperature_c: float) -> Task:
+        if not 16 <= target_temperature_c <= 30:
+            raise ValueError("comfort target temperature must be between 16 and 30")
+        return self.from_steps(
+            "调整车内温度并验证空调状态",
+            [
+                TaskStep(
+                    step_id="read_climate_status",
+                    skill_name="get_climate_status",
+                    parameters={},
+                    retry_budget=1,
+                ),
+                TaskStep(
+                    step_id="set_temperature",
+                    skill_name="set_temperature",
+                    parameters={"temperature_c": target_temperature_c},
+                    depends_on=["read_climate_status"],
+                    retry_budget=1,
+                ),
+                TaskStep(
+                    step_id="verify_climate_status",
+                    skill_name="get_climate_status",
+                    parameters={},
+                    depends_on=["set_temperature"],
+                    verification={"target_temperature_c": target_temperature_c},
+                ),
+            ],
+        )

@@ -10,6 +10,8 @@ FIELDS = {
     "low_battery": {"action"},
     "fatigue": {"action"},
     "normal": {"action"},
+    "high_temperature": {"action"},
+    "low_temperature": {"action"},
     "incoming_call": {"action"},
     "fault": {"action", "tool", "mode"},
     "mission": {"action", "command", "mission_id"},
@@ -55,6 +57,12 @@ def apply_simulation(runtime, payload: dict):
             driver_state="DROWSY" if fatigue else "NORMAL",
             risk="HIGH" if fatigue else "LOW",
         )
+    elif action in {"high_temperature", "low_temperature"}:
+        sdk.ingest(
+            "climate",
+            {"current_temperature_c": 30 if action == "high_temperature" else 15},
+        )
+        runtime.update_vehicle()
     elif action == "incoming_call":
         sdk.ingest("communication", {"incoming_contact_id": "contact_001"})
     elif action == "mission":
