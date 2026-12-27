@@ -141,6 +141,10 @@ Mission 评测使用 `modules.vehicle_ai.evaluation.closed_loop.mission_runner` 
 
 Mission 结果单独统计 Mission Creation Rate、Mission Acceptance Rate、Mission Success Rate、Mission Cancellation Rate、Mission Recovery Rate、Replanning Success Rate、Safety Interception Rate、Duplicate Mission Count 和 User Intervention Rate。它们与普通 Agent 对话和 v1.1 闭环结果使用独立分母。
 
+## UserPreference 评测
+
+UserPreference 评测覆盖候选解析、明确确认、SQLite 重载、过期、删除、冲突记录、会话绑定和不产生工具副作用。未收到明确确认时，偏好不会写入。偏好查询只返回仍在有效期内的记录，并且只提供候选值，不改变 SafetySupervisor 或动作确认结果。
+
 ## LLM 评测边界
 
 在线 LLM 评测必须记录：
