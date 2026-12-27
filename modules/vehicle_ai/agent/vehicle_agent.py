@@ -26,6 +26,14 @@ from modules.vehicle_ai.agent.plan import PlanStatus
 from modules.vehicle_ai.agent.dialogue_candidates import validate_pending_candidate
 from modules.vehicle_ai.agent.dialogue_coordinator import DialogueCoordinator
 from modules.vehicle_ai.agent.dialogue_state import DialogueSession
+from modules.vehicle_ai.agent.robotics_bridge import RoboticsAgentMethods
+from modules.vehicle_ai.action import (
+    ActionLifecycleStore,
+    ExecutionMonitor,
+)
+from modules.vehicle_ai.safety import SafetySupervisor
+from modules.vehicle_ai.skills import SkillExecutor
+from modules.vehicle_ai.world import WorldStateStore
 
 from modules.vehicle_ai.agent.message_helpers import (
     assistant_tool_message,
@@ -49,7 +57,7 @@ from modules.vehicle_ai.tools import (
 from modules.vehicle_ai.skills import SkillRegistry
 
 
-class VehicleAgent:
+class VehicleAgent(RoboticsAgentMethods):
     """Context-aware agent with grounded tools and an observable task lifecycle."""
 
     def __init__(
@@ -71,6 +79,11 @@ class VehicleAgent:
         graph_recursion_limit: int = 256,
         sdk=None,
         skills: SkillRegistry | None = None,
+        world_state_store: WorldStateStore | None = None,
+        action_lifecycle: ActionLifecycleStore | None = None,
+        safety_supervisor: SafetySupervisor | None = None,
+        skill_executor: SkillExecutor | None = None,
+        execution_monitor: ExecutionMonitor | None = None,
     ):
         self.llm = llm
         self.cockpit_sdk = sdk
@@ -79,6 +92,12 @@ class VehicleAgent:
 
         self.tool_registry = tool_registry
         self.skill_registry = skills or SkillRegistry.from_tool_registry(tool_registry)
+        self.world_state_store = world_state_store
+        self.action_lifecycle = action_lifecycle
+        self.safety_supervisor = safety_supervisor
+        self.skill_executor = skill_executor
+        self.execution_monitor = execution_monitor
+        self._robotics_pending_actions: dict[str, str] = {}
         self.current_user_intent = ""
         self._turn_music_warning = ""
         self._turn_music_paused = False
@@ -209,6 +228,9 @@ class VehicleAgent:
                 result=result.to_dict(),
             )
             return result
+        robotics_result = self._confirm_pending_robotics(action_id, action)
+        if robotics_result is not None:
+            return robotics_result
         planned = self.plan_flow.begin_confirmation(self, action)
         result = self.confirmations.confirm(action_id)
         if planned:

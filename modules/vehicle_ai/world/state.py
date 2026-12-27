@@ -21,6 +21,7 @@ class WorldState:
     navigation: dict[str, Any] = field(default_factory=dict)
     active_events: list[dict[str, Any]] = field(default_factory=list)
     stale_sources: list[str] = field(default_factory=list)
+    invalid_sources: list[str] = field(default_factory=list)
     conflicts: list[StateConflict] = field(default_factory=list)
 
     def clone(self) -> WorldState:
@@ -37,5 +38,6 @@ class WorldState:
             "navigation": deepcopy(self.navigation),
             "active_events": deepcopy(self.active_events),
             "stale_sources": list(self.stale_sources),
+            "invalid_sources": list(self.invalid_sources),
             "conflicts": [conflict.to_dict() for conflict in self.conflicts],
         }

@@ -81,6 +81,43 @@ modules/vehicle_ai/evaluation/closed_loop/
 
 ## 设计原则
 
+## 正常 LangGraph 对话路径
+
+普通对话的高风险和技能调用现在优先经过以下链路。
+
+```text
+LLM tool call
+    -> ToolNodes
+    -> VehicleAgent.execute_robotics_tool
+    -> TaskGraphExecutor
+    -> SkillRegistry
+    -> SafetySupervisor
+    -> ActionLifecycleStore
+    -> SkillExecutor
+    -> ToolRegistry compatibility backend
+    -> ExecutionMonitor
+    -> WorldStateStore
+```
+
+PendingAction 继续作为用户确认和 LangGraph interrupt 的外部接口。确认恢复时，`VehicleAgent._confirm_pending_business` 优先查找 v1 动作记录，并使用同一个 TaskGraph、SkillExecutor、ActionLifecycle 和 ExecutionMonitor 完成执行。没有 v1 依赖的旧测试或独立构造路径才会回退到原有 ToolRegistry 入口。
+
+旧 ToolRegistry 入口也注册了 SafetySupervisor guard。直接调用 ToolRegistry 时，安全判断仍然先于 handler 执行。SkillExecutor 已经通过 SafetySupervisor 检查时使用内部 checked 标志，避免重复执行同一套规则。
+
+## 正常对话上下文
+
+`build_context_message` 继续生成兼容的 ContextManager 投影，同时优先追加 `CURRENT WORLD STATE`。World State 片段包含：
+
+- `world_version`
+- driver、vehicle、road 和 navigation
+- road_entities
+- stale_sources
+- invalid_sources
+- active_events
+- conflicts
+- 字段级 source、sequence、timestamp_ms 和 confidence
+
+ContextManager 仍用于兼容旧 Prompt 和旧评测。WorldStateStore 是 v1 事实来源，当前还没有删除旧投影。
+
 ### 观测必须保留来源
 
 每个观测都必须包含 source、capture timestamp、receive timestamp、sequence、validity、quality reason 和可用的 confidence。底层没有可靠置信度时记录 `None`，不生成伪置信度。

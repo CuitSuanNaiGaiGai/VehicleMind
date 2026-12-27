@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from modules.observation import ObservationMetadata
+from modules.vehicle_ai.tools.base import ToolResult
+from modules.vehicle_ai.tools.validation import valid_arguments
 from modules.vehicle_ai.world import WorldStateStore, observation_from_metadata
 
 if TYPE_CHECKING:
@@ -24,8 +26,43 @@ class RuntimeWorldMethods:
     sdk: Any
     agent: Any
     world_state_store: WorldStateStore
+    skill_registry: Any
+    action_lifecycle: Any
+    safety_supervisor: Any
 
     def _process_changes(self, changes, *, observed_domain=None, at_ms=None): ...
+
+    def _safety_guard(self, name, arguments, confirmation):
+        """让旧 ToolRegistry 入口也经过 v1 SafetySupervisor。"""
+
+        try:
+            skill = self.skill_registry.get(name)
+        except KeyError:
+            return None
+        if not valid_arguments(dict(arguments), skill.input_schema):
+            return None
+        world = self.world_state_store.current
+        confirmed_world_version = None
+        if confirmation is not None and hasattr(confirmation, "action_id"):
+            record = self.action_lifecycle.get(confirmation.action_id)
+            confirmed_world_version = (
+                record.world_version if record is not None else world.world_version
+            )
+        decision = self.safety_supervisor.evaluate(
+            skill,
+            dict(arguments),
+            world,
+            confirmation=confirmation is not None,
+            confirmed_world_version=confirmed_world_version,
+        )
+        if decision.allowed:
+            return None
+        return ToolResult(
+            False,
+            decision.message,
+            error=decision.reason_code,
+            data={"safe_stop": decision.safe_stop},
+        )
 
     def _ingest_world_observation(
         self,

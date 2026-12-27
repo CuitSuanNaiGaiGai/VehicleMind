@@ -75,6 +75,7 @@ class SimulatedCockpit:
             (session_id, json.dumps(initial_state(), ensure_ascii=False)),
         )
         self._catalog = {c["name"]: c for c in capabilities()}
+        self._closed = False
 
     def capabilities(self):
         return deepcopy(list(self._catalog.values()))
@@ -423,4 +424,14 @@ class SimulatedCockpit:
 
     def close(self):
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             self._db.close()
+
+    def __del__(self):
+        """在测试或异常路径未显式关闭时释放模拟车机连接。"""
+        try:
+            self.close()
+        except Exception:
+            pass

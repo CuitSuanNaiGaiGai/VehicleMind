@@ -155,6 +155,8 @@ uv run --group dev python -m modules.vehicle_ai.evaluation.closed_loop.cli \
 
 这些场景使用当前模拟车机和 ToolRegistry，结果用于验证任务状态机、确认门、动作收据和失败恢复。它们不代表真实车辆控制或真实机器人执行。设计和评测协议见 [Architecture v1](docs/architecture-v1.md) 和 [Evaluation Protocol v1](docs/evaluation-protocol-v1.md)。
 
+普通 LangGraph 对话路径也已接入 v1 执行层。模型工具调用先进入 TaskGraph，再由 SkillRegistry、SafetySupervisor、ActionLifecycle 和 ExecutionMonitor 协调执行。PendingAction 仍由 LangGraph interrupt/resume 驱动，旧 `plan_flow`、ToolResult、observe_tool 和 reconcile 接口保留为兼容层。正常对话上下文同时包含旧 ContextManager 投影和版本化 WorldState。
+
 <a id="stack"></a>
 ## 🛠️ 技术栈与个人工作
 
@@ -184,7 +186,7 @@ uv run --group dev python -m modules.vehicle_ai.evaluation.closed_loop.cli \
 | **Judge 校准（离线）** | 机械断言自动裁定 **3.3% → rubric 判分 100%**（120/120）；一致率 **0.900**、Cohen's κ **0.794**；零漏判 fail；校准 0 API 费用、0.08s | [标签](eval/judge_calibration/labels.yaml) · [校准脚本](scripts/judge_calibration.py) |
 | **在线 judged eval（双模型）** | 80 trials（Qwen/GLM 各 40）rubric 全自动判分：通过率 **75% / 85%**；平均延迟 **4.3s / 44.6s** | [Actions 实跑](https://github.com/CuitSuanNaiGaiGai/VehicleMind/actions/runs/39938693568) · [技术与收益总览](docs/reports/2026-10-23-tech-and-benefits.md) |
 
-工作流与 A5 使用确定性脚本模型、合成语义观测和模拟工具。A6 使用 **40 条冻结场景 × 3 次、每模型 120 trial**，由 Qwen v4 AI 辅助语义审核；历史预算配置不完整，前后结果并列展示。最新完整重测与其他阶段记录保留在下方证据表。
+工作流与 A5 使用确定性脚本模型、合成语义观测和模拟工具。A6 使用 **40 条冻结场景 × 3 次、每模型 120 trial**，由 Qwen v4 AI 辅助语义审核；历史预算配置不完整，前后结果并列展示。闭环评测、普通 Agent 对话、真实视频帧处理、模拟车机执行和感知精度评测使用不同分母，不能合并为单一总体指标。最新完整重测与其他阶段记录保留在下方证据表。
 
 **失败入口：**[R03 场景](scenarios/agent_eval/golden/cases/R03.yaml)中，道路观测为 `LIGHT` 且仅 2 辆车，Qwen 表述为“轻度拥堵”，3 次重复均经证据复查判失败。完整口径、失败与修正记录见[中文内部评测报告](docs/reports/2026-09-24-online-agent-internal-evaluation.md)；复现步骤见[在线回归自测指南](docs/guide/agent-regression.md)。
 

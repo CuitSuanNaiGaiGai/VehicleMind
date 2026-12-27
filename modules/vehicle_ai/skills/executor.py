@@ -33,4 +33,5 @@ class SkillExecutor:
             arguments,
             confirmation=confirmation,
             user_intent=user_intent,
+            safety_checked=True,
         )

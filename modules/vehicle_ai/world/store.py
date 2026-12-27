@@ -104,6 +104,9 @@ class WorldStateStore:
                 if decision.status is ObservationStatus.STALE:
                     if envelope.source not in self._state.stale_sources:
                         self._state.stale_sources.append(envelope.source)
+                if decision.status is ObservationStatus.INVALID:
+                    if envelope.source not in self._state.invalid_sources:
+                        self._state.invalid_sources.append(envelope.source)
                 return StateUpdateResult(
                     accepted=False,
                     decision=decision,
@@ -171,6 +174,8 @@ class WorldStateStore:
                     changed.append("road_entities")
             if envelope.source in self._state.stale_sources:
                 self._state.stale_sources.remove(envelope.source)
+            if envelope.source in self._state.invalid_sources:
+                self._state.invalid_sources.remove(envelope.source)
             if conflicts:
                 self._state.conflicts.extend(conflicts)
                 del self._state.conflicts[:-100]
@@ -196,6 +201,46 @@ class WorldStateStore:
     ) -> ObservationStatus:
         with self._lock:
             return self.quality.source_status(source, now_ms=now_ms)
+
+    def field_evidence(self) -> list[dict[str, Any]]:
+        """返回当前 WorldState 字段的来源、时间和置信度证据。"""
+
+        with self._lock:
+            return [
+                {
+                    "domain": domain,
+                    "field": field,
+                    "source": evidence.source,
+                    "sequence": evidence.sequence,
+                    "timestamp_ms": evidence.timestamp_ms,
+                    "confidence": evidence.confidence,
+                }
+                for (domain, field), evidence in sorted(self._evidence.items())
+            ]
+
+    def prompt_payload(self) -> dict[str, Any]:
+        """返回适合注入 Agent 上下文的完整状态和证据。"""
+
+        state = self.current.to_dict()
+        for source in self.quality.receipts():
+            if self.quality.source_status(source) is ObservationStatus.STALE:
+                if source not in state["stale_sources"]:
+                    state["stale_sources"].append(source)
+        stale_domains = {
+            "cabin_perception": "driver",
+            "driving_perception": "road",
+            "vehicle_state": "vehicle",
+        }
+        for source in state["stale_sources"]:
+            domain = stale_domains.get(source)
+            if domain is not None:
+                state[domain] = {"quality_status": "STALE", "source": source}
+        for source in state["invalid_sources"]:
+            domain = stale_domains.get(source)
+            if domain is not None:
+                state[domain] = {"quality_status": "INVALID", "source": source}
+        state["field_evidence"] = self.field_evidence()
+        return state
 
     def apply_tool_result(
         self, result: dict[str, Any], *, at_ms: int | None = None

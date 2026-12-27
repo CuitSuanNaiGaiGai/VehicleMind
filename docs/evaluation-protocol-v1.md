@@ -103,6 +103,28 @@ Recovery Success Rate
 
 当前 52,872 帧记录只代表真实模型完成帧级处理和结构化输出。它不能直接提供 Precision、Recall、F1、误报率或漏报率。若要报告感知指标，必须提供与任务字段对齐的人工或官方标签，并记录标签版本、分母和场景独立性。
 
+## 评测类型必须分开
+
+### Closed-loop 评测
+
+入口为 `modules.vehicle_ai.evaluation.closed_loop`，当前使用 10 个确定性场景。它验证 WorldState、TaskGraph、SkillRegistry、SafetySupervisor、ActionLifecycle、模拟工具和重规划之间的闭环。结果可以报告任务完成、安全停止、未授权执行和重规划结果。
+
+### 普通 Agent 对话
+
+普通对话入口仍然是 LangGraph `VehicleAgent`。当前高风险和技能调用已经优先经过 TaskGraphExecutor 和 v1 SafetySupervisor。旧 `plan_flow`、PendingAction、ToolResult、observe_tool 和 reconcile 仍作为兼容层存在。普通对话结果必须单独记录模型、Prompt、工具序列、动作状态和 WorldState 版本。
+
+### 真实视频帧处理
+
+真实视频入口运行 MediaPipe 或 YOLOPv2 感知服务，记录帧处理覆盖、结构化输出、处理延迟和质量信息。这类结果描述模型管线行为和处理性能。
+
+### 模拟车机执行
+
+默认 ToolRegistry、Cockpit SDK 和闭环场景使用本地模拟状态、SQLite 收据和确定性故障注入。它们可以验证动作生命周期、确认门、幂等和状态回读，不能证明真实车辆控制或真实机器人执行。
+
+### 感知模型精度评测
+
+感知精度必须使用对齐的人工或官方标签单独评测。无标签的 52,872 帧处理结果不能进入 Precision、Recall、F1 或整体感知成功率的分子分母。
+
 ## LLM 评测边界
 
 在线 LLM 评测必须记录：

@@ -168,7 +168,14 @@ class ConversationNodes:
             messages.insert(3, memory)
         return {
             "messages": Overwrite(messages),
-            "context": {"prompt": message["content"]},
+            "context": {
+                "prompt": message["content"],
+                "world_state": (
+                    agent.world_state_store.prompt_payload()
+                    if getattr(agent, "world_state_store", None) is not None
+                    else None
+                ),
+            },
             "route": "decide",
         }
 

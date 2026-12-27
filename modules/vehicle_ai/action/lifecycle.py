@@ -17,6 +17,7 @@ class ActionLifecycleStore:
     """内存中的动作生命周期存储，后续可接入现有 SQLite execution table。"""
 
     def __init__(self, database: str | Path = ":memory:") -> None:
+        self._closed = False
         self._lock = RLock()
         self._actions: dict[str, ActionRecord] = {}
         if str(database) != ":memory:":
@@ -150,4 +151,14 @@ class ActionLifecycleStore:
 
     def close(self) -> None:
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             self._connection.close()
+
+    def __del__(self):
+        """在旧测试未显式关闭时释放动作数据库连接。"""
+        try:
+            self.close()
+        except Exception:
+            pass

@@ -173,6 +173,7 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         self.safety_supervisor = SafetySupervisor(self.action_lifecycle)
         self.skill_executor = SkillExecutor(self.tools, self.skill_registry)
         self.execution_monitor = ExecutionMonitor(self.action_lifecycle)
+        self.tools.set_safety_guard(self._safety_guard)
 
         # ====================================================
         # Vehicle Agent
@@ -198,6 +199,11 @@ class VehicleMindRuntime(RuntimeWorldMethods):
             graph_recursion_limit=graph_recursion_limit,
             sdk=sdk,
             skills=self.skill_registry,
+            world_state_store=self.world_state_store,
+            action_lifecycle=self.action_lifecycle,
+            safety_supervisor=self.safety_supervisor,
+            skill_executor=self.skill_executor,
+            execution_monitor=self.execution_monitor,
         )
         recommendation = AgentPolicy.from_yaml().recommendation
         if not enable_event_recommendations:

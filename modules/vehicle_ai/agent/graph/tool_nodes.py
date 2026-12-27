@@ -112,7 +112,13 @@ class ToolNodes(ConversationNodes):
     def execute_tool(self, state):
         budgets.load(self.agent, state).remaining()
         call = state["tool_calls"][state["call_index"]]
-        result = self.workflow.execute_tool(state, call, attempt=1)
+        result = self.agent.execute_robotics_tool(
+            call["name"],
+            state["arguments"],
+            user_intent=state["input_text"],
+        )
+        if result is None:
+            result = self.workflow.execute_tool(state, call, attempt=1)
         return {"tool_result": result.to_dict(), "route": "observe_tool"}
 
     def _record_result(self, name, arguments, result, attempt=1):
@@ -257,7 +263,13 @@ class ToolNodes(ConversationNodes):
     def retry_tool(self, state):
         budgets.load(self.agent, state).remaining()
         call = state["tool_calls"][state["call_index"]]
-        result = self.workflow.execute_tool(state, call, attempt=2)
+        result = self.agent.execute_robotics_tool(
+            call["name"],
+            state["arguments"],
+            user_intent=state["input_text"],
+        )
+        if result is None:
+            result = self.workflow.execute_tool(state, call, attempt=2)
         return {
             "tool_result": result.to_dict(),
             "did_retry": True,
