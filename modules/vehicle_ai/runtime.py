@@ -215,6 +215,7 @@ class VehicleMindRuntime(RuntimeWorldMethods):
             safety_supervisor=self.safety_supervisor,
             skill_executor=self.skill_executor,
             execution_monitor=self.execution_monitor,
+            mission_manager=self.mission_manager,
         )
         recommendation = AgentPolicy.from_yaml().recommendation
         if not enable_event_recommendations:
@@ -251,19 +252,6 @@ class VehicleMindRuntime(RuntimeWorldMethods):
                 return
             self._recommendation_future = self._recommendation_executor.submit(
                 self._run_recommendation, event
-            )
-
-    def _on_mission_event(self, event: VehicleEvent) -> None:
-        mission = self.proactive_mission_agent.on_event(event)
-        if mission is not None:
-            self.mission_manager.timeline(
-                mission,
-                "risk_event",
-                payload={
-                    "event_id": event.event_id,
-                    "event_type": event.type.value,
-                    "message": event.message,
-                },
             )
 
     def _run_recommendation(self, event: VehicleEvent) -> None:
@@ -468,7 +456,11 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         text: str,
         debug: bool = True,
     ) -> str:
-
+        if text.strip().casefold() in {"接受建议", "接受任务", "继续执行"}:
+            active = self.mission_manager.active()
+            if active and active[0].status.value == "PROPOSED":
+                mission = self.accept_mission(active[0].mission_id)
+                return f"已接受 Mission：{mission.goal}，当前状态为 {mission.status.value}。"
         mission_answer = self.mission_manager.handle_text(text)
         if mission_answer is not None:
             return mission_answer

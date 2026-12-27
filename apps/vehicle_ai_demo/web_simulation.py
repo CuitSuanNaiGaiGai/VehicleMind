@@ -61,7 +61,7 @@ def apply_simulation(runtime, payload: dict):
         mission_id = payload["mission_id"]
         command = payload["command"]
         if command == "accept":
-            runtime.mission_manager.accept(mission_id)
+            runtime.accept_mission(mission_id)
         elif command == "pause":
             runtime.mission_manager.pause(mission_id)
         elif command == "resume":

@@ -94,3 +94,24 @@ def test_runtime_event_creates_persistent_mission() -> None:
         assert mission_view["timeline"]
     finally:
         runtime.close()
+
+
+def test_accepting_rest_mission_starts_task_graph_and_waits_for_confirmation() -> None:
+    runtime = VehicleMindRuntime(
+        llm=ScriptedLLMClient((ScriptedResponse(content="unused"),)),
+        enable_event_recommendations=False,
+    )
+    try:
+        runtime._on_mission_event(high_risk_event())
+        answer = runtime.chat("接受建议", debug=False)
+        view = runtime.mission_manager.view()
+        assert "已接受 Mission" in answer
+        assert view["active"]["status"] == "WAITING_USER"
+        mission_id = view["active"]["mission_id"]
+        pending = runtime.agent.pending_actions.get()
+        assert pending is not None
+        result = runtime.agent.confirm_pending(pending.action_id)
+        assert result.success is True
+        assert runtime.mission_manager.get(mission_id).status.value == "SUCCEEDED"
+    finally:
+        runtime.close()

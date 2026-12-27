@@ -29,6 +29,8 @@ class RuntimeWorldMethods:
     skill_registry: Any
     action_lifecycle: Any
     safety_supervisor: Any
+    mission_manager: Any
+    proactive_mission_agent: Any
 
     def _process_changes(self, changes, *, observed_domain=None, at_ms=None): ...
 
@@ -63,6 +65,85 @@ class RuntimeWorldMethods:
             error=decision.reason_code,
             data={"safe_stop": decision.safe_stop},
         )
+
+    def _on_mission_event(self, event) -> None:
+        mission = self.proactive_mission_agent.on_event(event)
+        if mission is not None:
+            self.mission_manager.timeline(
+                mission,
+                "risk_event",
+                payload={
+                    "event_id": event.event_id,
+                    "event_type": event.type.value,
+                    "message": event.message,
+                },
+            )
+
+    def start_mission(self, mission):
+        """把已接受 Mission 交给现有 TaskGraphExecutor。"""
+        from modules.vehicle_ai.task import (
+            TaskGraphExecutor,
+            TaskPlanner,
+            TaskStatus,
+            TaskStepStatus,
+        )
+        from modules.vehicle_ai.mission.models import MissionStatus
+
+        task = TaskPlanner().rest_area_task()
+        task.task_id = mission.task_id or task.task_id
+        executor = TaskGraphExecutor(
+            self.skill_registry,
+            self.skill_executor,
+            self.safety_supervisor,
+            self.action_lifecycle,
+            self.execution_monitor,
+            self.world_state_store,
+            confirmation_stage=self.stage_skill_confirmation,
+            confirmation_grant=self.consume_skill_confirmation,
+        )
+        result = executor.run(task, user_intent=mission.goal)
+        pending = self.agent.pending_actions.get()
+        candidates = (
+            result.last_result.data.get("candidates", [])
+            if result.last_result is not None
+            else []
+        )
+        if (
+            result.task.status.value == "AWAITING_CONFIRMATION"
+            and pending is not None
+            and pending.tool_name == "start_navigation"
+            and not pending.arguments.get("poi_id")
+            and candidates
+        ):
+            self.agent.pending_actions.clear()
+            task.step("start_navigation").parameters = {
+                "poi_id": candidates[0]["poi_id"]
+            }
+            task.step("start_navigation").action_id = None
+            task.step("start_navigation").status = TaskStepStatus.PENDING
+            task.status = TaskStatus.PLANNED
+            result = executor.run(task, user_intent=mission.goal)
+        updated = self.mission_manager.update_task(mission.mission_id, result.task)
+        if result.task.status.value == "AWAITING_CONFIRMATION":
+            updated = self.mission_manager.transition(
+                mission.mission_id,
+                MissionStatus.WAITING_USER,
+                reason="CONFIRMATION_REQUIRED",
+                user_intervention_required=True,
+            )
+        elif result.task.status.value == "COMPLETED":
+            updated = self.mission_manager.transition(
+                mission.mission_id,
+                MissionStatus.SUCCEEDED,
+                reason="MISSION_COMPLETED",
+            )
+        return updated
+
+    def accept_mission(self, mission_id: str):
+        mission = self.mission_manager.accept(mission_id)
+        if mission.mission_type == "RestStopMission":
+            mission = self.start_mission(mission)
+        return mission
 
     def _ingest_world_observation(
         self,

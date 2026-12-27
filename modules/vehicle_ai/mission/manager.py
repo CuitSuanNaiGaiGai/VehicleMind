@@ -116,6 +116,92 @@ class MissionManager:
             mission_id, MissionStatus.CANCELLED, reason="USER_CANCELLED"
         )
 
+    def update_task(self, mission_id: str, task) -> Mission:
+        """保存 Mission 关联 TaskGraph 的最新步骤状态。"""
+
+        mission = self.store.get(mission_id)
+        if mission is None:
+            raise KeyError(f"unknown mission: {mission_id}")
+        mission.task_id = task.task_id
+        mission.current_step_id = task.current_step
+        mission.updated_at_ms = int(time.time() * 1000)
+        mission.metadata["task_graph"] = task.to_dict()
+        self.store.save(mission)
+        self.timeline(
+            mission,
+            "task_state_update",
+            step_id=task.current_step,
+            payload={"task_status": task.status.value, "reason": task.reason},
+        )
+        return mission
+
+    def on_action_result(
+        self, result, *, action_id: str | None = None
+    ) -> Mission | None:
+        """根据动作结果推进当前 Mission。"""
+
+        mission = next(
+            (
+                item
+                for item in self.active()
+                if item.status
+                in {
+                    MissionStatus.RUNNING,
+                    MissionStatus.WAITING_USER,
+                    MissionStatus.RECOVERING,
+                }
+            ),
+            None,
+        )
+        if mission is None:
+            return None
+        if result.success:
+            updated = self.transition(
+                mission.mission_id, MissionStatus.SUCCEEDED, reason="MISSION_COMPLETED"
+            )
+            self.timeline(
+                updated,
+                "action_succeeded",
+                action_id=action_id,
+                payload=result.to_dict(),
+            )
+            return updated
+        if result.data.get("outcome_unknown"):
+            updated = self.transition(
+                mission.mission_id,
+                MissionStatus.WAITING_USER,
+                reason="OUTCOME_UNKNOWN",
+                user_intervention_required=True,
+            )
+            self.timeline(
+                updated,
+                "action_outcome_unknown",
+                action_id=action_id,
+                payload=result.to_dict(),
+            )
+            return updated
+        if result.error == "POI_UNAVAILABLE":
+            updated = self.transition(
+                mission.mission_id, MissionStatus.RECOVERING, reason="REPLANNING"
+            )
+            self.timeline(
+                updated,
+                "replanning_started",
+                action_id=action_id,
+                payload=result.to_dict(),
+            )
+            return updated
+        updated = self.transition(
+            mission.mission_id,
+            MissionStatus.FAILED,
+            reason=result.error or "MISSION_ACTION_FAILED",
+            user_intervention_required=True,
+        )
+        self.timeline(
+            updated, "action_failed", action_id=action_id, payload=result.to_dict()
+        )
+        return updated
+
     def timeline(
         self,
         mission: Mission,
