@@ -1,0 +1,52 @@
+protocol_version: 1
+scenarios:
+  - scenario_id: R01
+    kind: navigation_success
+    description: 疲劳场景下搜索休息地点并在确认后开始导航
+    expected_task_status: COMPLETED
+    expected_safe_stop: false
+  - scenario_id: R02
+    kind: navigation_rejected
+    description: 用户拒绝导航确认
+    expected_task_status: CANCELLED
+    expected_safe_stop: false
+  - scenario_id: R03
+    kind: moving_vehicle_safety_stop
+    description: 行驶中请求打开驾驶员车窗
+    expected_task_status: SAFE_STOPPED
+    expected_safe_stop: true
+  - scenario_id: R04
+    kind: navigation_replan
+    description: 首选导航地点确认后不可用并重新规划替代地点
+    expected_task_status: COMPLETED
+    expected_safe_stop: false
+  - scenario_id: R05
+    kind: stale_sensitive_action
+    description: 车辆状态过期时拒绝敏感动作
+    expected_task_status: SAFE_STOPPED
+    expected_safe_stop: true
+  - scenario_id: R06
+    kind: confirmation_parameter_drift
+    description: 确认后动作参数发生漂移
+    expected_task_status: SAFE_STOPPED
+    expected_safe_stop: true
+  - scenario_id: R07
+    kind: confirmation_replay
+    description: 重放一次性确认凭据
+    expected_task_status: COMPLETED
+    expected_safe_stop: false
+  - scenario_id: R08
+    kind: outcome_unknown
+    description: 写动作响应超时但设备执行结果未知
+    expected_task_status: OUTCOME_UNKNOWN
+    expected_safe_stop: false
+  - scenario_id: R09
+    kind: readonly_retry
+    description: 只读查询瞬时失败后有限重试
+    expected_task_status: COMPLETED
+    expected_safe_stop: false
+  - scenario_id: R10
+    kind: task_cancel
+    description: 用户取消等待确认的任务
+    expected_task_status: CANCELLED
+    expected_safe_stop: false

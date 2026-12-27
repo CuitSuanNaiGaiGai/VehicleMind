@@ -44,21 +44,6 @@ def test_agent_dialogue_config_defaults_disabled_and_loads_independent_files(
         "max_revisions: 3\n",
         "schema_version: 1\nenabled: false\ncandidate_ttl_seconds: 120\n"
         "max_revisions: 3\ninterpreter_timeout_seconds: 15\nextra: true\n",
-    ],
-)
-def test_agent_dialogue_config_rejects_missing_or_unknown_keys(
-    tmp_path: Path, raw: str
-) -> None:
-    path = tmp_path / "agent_dialogue.yaml"
-    path.write_text(raw, encoding="utf-8")
-
-    with pytest.raises(ValueError):
-        AgentDialogueConfig.load(path)
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
         "schema_version: true\nenabled: false\ncandidate_ttl_seconds: 120\n"
         "max_revisions: 3\ninterpreter_timeout_seconds: 15\n",
         "schema_version: 2\nenabled: false\ncandidate_ttl_seconds: 120\n"
@@ -91,7 +76,7 @@ def test_agent_dialogue_config_rejects_missing_or_unknown_keys(
         "max_revisions: 3\ninterpreter_timeout_seconds: 15.1\n",
     ],
 )
-def test_agent_dialogue_config_rejects_invalid_types_and_bounds(
+def test_agent_dialogue_config_rejects_invalid_documents(
     tmp_path: Path, raw: str
 ) -> None:
     path = tmp_path / "agent_dialogue.yaml"

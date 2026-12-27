@@ -78,6 +78,18 @@ class ToolNodes(ConversationNodes):
             self.agent, str(arguments.get("poi_id", ""))
         )
         if (
+            self.agent.cockpit_sdk is not None
+            and name == "start_navigation"
+            and not candidate
+        ):
+            from modules.vehicle_ai.tools.cockpit import navigation_candidate
+
+            candidate = navigation_candidate(state["messages"], arguments["poi_id"])
+            if candidate is None and pending is None:
+                return self.fail(
+                    "UNGROUNDED_POI_ID", "请先搜索地点，再从本轮搜索结果选择导航目标。"
+                )
+        if (
             definition is not None
             and definition.requires_confirmation
             and (
@@ -100,7 +112,13 @@ class ToolNodes(ConversationNodes):
     def execute_tool(self, state):
         budgets.load(self.agent, state).remaining()
         call = state["tool_calls"][state["call_index"]]
-        result = self.workflow.execute_tool(state, call, attempt=1)
+        result = self.agent.execute_robotics_tool(
+            call["name"],
+            state["arguments"],
+            user_intent=state["input_text"],
+        )
+        if result is None:
+            result = self.workflow.execute_tool(state, call, attempt=1)
         return {"tool_result": result.to_dict(), "route": "observe_tool"}
 
     def _record_result(self, name, arguments, result, attempt=1):
@@ -190,6 +208,16 @@ class ToolNodes(ConversationNodes):
             }
         if result.data.get("outcome_unknown"):
             return {"route": "reconcile_write"}
+        if (
+            self.agent.cockpit_sdk is not None
+            and not result.success
+            and result.error != "CONFIRMATION_REQUIRED"
+            and self.agent.pending_actions.get() is None
+        ):
+            return self.fail(
+                result.error or "SDK_ERROR",
+                f"{result.message}；后续操作已停止，已完成的操作保留。",
+            )
         self.agent._update_action_state(name, result)
         budget.remaining()
         message = tool_message(call, result.to_dict())
@@ -235,7 +263,13 @@ class ToolNodes(ConversationNodes):
     def retry_tool(self, state):
         budgets.load(self.agent, state).remaining()
         call = state["tool_calls"][state["call_index"]]
-        result = self.workflow.execute_tool(state, call, attempt=2)
+        result = self.agent.execute_robotics_tool(
+            call["name"],
+            state["arguments"],
+            user_intent=state["input_text"],
+        )
+        if result is None:
+            result = self.workflow.execute_tool(state, call, attempt=2)
         return {
             "tool_result": result.to_dict(),
             "did_retry": True,

@@ -140,7 +140,10 @@ class WorkflowDiagram {
 
   updateRoute(trace) {
     const last = trace?.at(-1);
-    if (last?.route) this.visitedEdges.add(`${last.node}:${last.route === "end" ? "__end__" : last.route}`);
+    if (!last?.route) return;
+    const key = `${last.node}:${last.route === "end" ? "__end__" : last.route}`;
+    if (this.visitedEdges.has(key)) return;
+    this.visitedEdges.add(key);
     this.paint();
   }
 

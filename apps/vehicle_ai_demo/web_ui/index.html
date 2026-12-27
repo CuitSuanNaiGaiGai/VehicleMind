@@ -3,54 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VehicleMind · LangGraph 交互演示</title>
+  <title>VehicleMind · LangGraph 智能座舱 Agent</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/graph.js" defer></script>
+  <script src="/cockpit.js" defer></script>
+  <script src="/speech.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <header class="header">
-    <div class="brand"><span class="brand-mark">VM</span><div><strong>VehicleMind</strong><span>PERCEPTION TO ACTION</span></div></div>
-    <div class="header-status"><span class="connection-dot" id="connection-dot"></span><span id="connection">连接中</span><span class="local-label">本地演示 / 模拟车机</span></div>
+    <div class="brand" title="本地演示 · 模拟车机"><span class="brand-mark">VM</span><strong>VehicleMind</strong></div>
+    <div class="header-controls">
+      <span class="connection"><span class="connection-dot" id="connection-dot"></span><span id="connection">连接中</span><span class="connection-mode">本地演示</span></span>
+      <select id="provider" aria-label="新会话模型" title="选择模型后点击新会话；当前会话模型显示在对话面板"><option value="scripted">离线脚本</option><option value="qwen">Qwen</option><option value="glm">GLM</option></select>
+      <button id="new-session" class="secondary">新会话</button>
+    </div>
   </header>
   <main>
-    <section class="intro">
-      <div><p class="eyebrow">LANGGRAPH LIVE WORKSPACE</p><h1>看见 Agent 如何做出行动。</h1><p class="subtitle">输入请求，观察真实节点流转，在执行敏感操作前亲自确认。</p></div>
-      <div class="session-controls"><label for="provider">新会话模型</label><div><select id="provider"><option value="scripted">离线脚本</option><option value="qwen">Qwen</option><option value="glm">GLM</option></select><button id="new-session" class="secondary">新会话</button></div></div>
-    </section>
+    <section class="product-intro"><div><span class="eyebrow">LANGGRAPH AGENT / 模拟车机</span><h1>一句话，协同整个座舱。</h1><p>把自然语言变成可确认、可追踪、可回读的车机操作。</p></div><div class="value-points"><span><b>01 跨域协作</b>拆解任务，串联座舱能力</span><span><b>02 确认后执行</b>敏感动作等待人工授权</span><span><b>03 状态回读</b>执行回执与车机状态对照</span></div></section>
     <div id="error" role="alert" hidden></div>
     <div class="workspace">
       <aside class="console panel">
-        <div class="panel-heading"><div><span class="section-number">01</span><h2>请求与确认</h2></div><span id="model-badge" class="badge">连接中</span></div>
-        <p id="model-note" class="model-note"></p>
+        <div class="panel-heading"><h2>对话</h2><span id="model-status" class="model-status">离线脚本 · 模拟车机</span></div>
         <div id="conversation" class="conversation" role="log" aria-label="请求与回复">
-          <div class="empty-chat"><span class="empty-mark">VM</span><h3>从一个真实请求开始</h3><p>选一个示例，或输入自己的请求。</p></div>
+          <p class="empty-chat">输入请求或点击示例，观察 Agent 的真实节点流转。</p>
         </div>
         <section id="pending" class="pending" hidden aria-label="待确认操作">
-          <div class="pending-heading"><span class="badge warning">等待用户确认</span><span id="expiry"></span></div>
-          <h3 id="pending-title"></h3><code id="pending-tool"></code><pre id="pending-arguments"></pre>
+          <div class="pending-heading"><span class="pending-badge">等待确认</span><span id="expiry"></span></div>
+          <h3 id="pending-title"></h3>
+          <code id="pending-tool"></code>
+          <details class="pending-details"><summary>参数与动作 ID</summary><pre id="pending-arguments"></pre></details>
           <div class="pending-actions"><button id="confirm" class="primary">确认执行</button><button id="reject" class="secondary">拒绝</button></div>
-          <p class="pending-note">确认绑定当前动作 ID 与原始参数。</p>
         </section>
-        <div class="examples" aria-label="示例请求"><button data-example="帮我找附近服务区并导航">查找服务区并导航</button><button data-example="打开驾驶员车窗">打开车窗</button><button data-example="把温度设为22度">温度设为 22 度</button><button data-example="查询车辆状态">查询车辆状态</button></div>
-        <form id="chat-form"><label class="sr-only" for="request">输入请求</label><textarea id="request" rows="2" placeholder="例如：帮我找附近服务区并导航" maxlength="4000"></textarea><div class="composer-footer"><span>Enter 发送 · Shift + Enter 换行</span><button class="primary" id="send" type="submit">发送请求 <span aria-hidden="true">→</span></button></div></form>
+        <div class="examples" aria-label="示例请求"><button data-example="副驾有点冷，把副驾温度设为26度并打开座椅加热">副驾舒适联动</button><button data-example="前挡起雾了，帮我除雾">前挡除雾</button><button data-example="检查电量，寻找充电站并导航">补能导航</button><button data-example="播放轻音乐">播放轻音乐</button><button data-example="给家人打电话">呼叫家人</button><button data-example="接听电话">接听电话</button><button data-example="挂断电话">挂断电话</button><button data-example="保存通勤配置">保存通勤配置</button><button data-example="恢复通勤配置">恢复通勤配置</button><button data-example="把音量设为40">音量 40</button><button data-example="帮我找附近服务区并导航">服务区导航</button><button data-example="打开驾驶员车窗">开车窗</button><button data-example="把温度设为22度">调温度</button><button data-example="查询车辆状态">查状态</button></div>
+        <form id="chat-form"><label class="sr-only" for="request">输入请求</label><textarea id="request" rows="2" placeholder="例如：帮我找附近服务区并导航" maxlength="4000"></textarea><span id="speech-status" role="status"></span><div class="composer-footer"><span>Enter 发送 · Shift + Enter 换行</span><div class="composer-actions"><button id="microphone" type="button" disabled title="录制真实音频并在本地转写；可编辑识别文字后点击发送">麦克风</button><button id="voice-send" type="button" title="将输入文字作为模拟语音识别结果提交，不录制真实音频">模拟语音</button><button class="primary" id="send" type="submit">发送</button></div></div></form>
         <code id="thread-id" class="thread-id"></code>
       </aside>
       <section class="execution">
+        <nav class="view-tabs" aria-label="座舱视图"><button data-view="overview" aria-pressed="true">座舱总览</button><button data-view="workflow" aria-pressed="false">工作流</button><button data-view="sdk" aria-pressed="false">SDK 能力</button><span id="sdk-stats">正在连接车机</span></nav>
+        <section id="view-overview" class="cockpit-view"><div class="cockpit-banner"><div><span class="eyebrow">LIVE DIGITAL COCKPIT</span><h2>座舱实时状态</h2><p>数据来源：模拟车机 · 浏览器感知为模拟事件</p></div><span id="cockpit-revision" class="status">等待状态</span></div><div id="domain-cards" class="domain-grid"></div><section class="panel receipts-panel"><div class="panel-heading"><h2>车机执行回执</h2><span class="model-status">命令结果与状态回读</span></div><div id="command-receipts" class="receipts"></div></section><section class="panel simulator-panel"><div class="panel-heading"><h2>模拟环境</h2><span class="model-status">注入场景，观察约束与联动</span></div><div class="sim-controls"><button data-sim="advance">推进 60 秒</button><button data-sim="driving">开始行驶</button><button data-sim="park">切回驻车</button><button data-sim="low_battery">低电量</button><button data-sim="fatigue">驾驶员疲劳</button><button data-sim="normal">恢复正常感知</button><button data-sim="incoming_call">模拟来电</button><button data-sim="plug">接入充电枪</button><button data-sim="unplug">拔出充电枪</button></div><details class="fault-controls"><summary>注入单次工具故障</summary><div><select id="fault-tool" aria-label="故障目标能力"></select><select id="fault-mode" aria-label="故障类型"><option value="DEVICE_UNAVAILABLE">设备不可用</option><option value="TIMEOUT_BEFORE">执行前超时</option><option value="TIMEOUT_AFTER">执行后超时</option></select><button id="inject-fault">注入故障</button></div></details><div id="cockpit-events" class="cockpit-events"></div></section></section>
+        <section id="view-sdk" class="cockpit-view" hidden><div class="cockpit-banner"><div><span class="eyebrow">VENDOR-NEUTRAL SDK</span><h2>从能力到 Agent 操作</h2><p>按目录填写参数，提交至现有工作流；敏感操作仍需人工确认。</p></div></div><div class="panel sdk-explorer"><label for="sdk-domain">选择能力域</label><select id="sdk-domain"></select><label for="sdk-capability">选择能力</label><select id="sdk-capability"></select><p id="sdk-description"></p><span id="sdk-policy" class="status"></span><form id="sdk-form"><div id="sdk-fields"></div><button id="sdk-submit" class="primary" type="submit">提交给 Agent</button></form><p class="sdk-note">麦克风支持本地语音转写；电话、媒体播放和语音播报仍为模拟。感知写入由模拟环境或外部输入提供。</p></div></section>
+        <section id="view-workflow" class="cockpit-view workflow-view" hidden>
         <section class="graph-panel panel">
-          <div class="panel-heading"><div><span class="section-number">02</span><h2>真实工作流</h2></div><label class="edge-toggle"><input type="checkbox" id="all-edges">全部条件边</label></div>
-          <div class="execution-status"><span id="execution-label">准备就绪</span><code id="active-node">等待请求</code><span id="node-count">0 次节点执行</span></div>
+          <div class="panel-heading"><h2>工作流</h2><span id="status" class="status">准备就绪</span><label class="edge-toggle"><input type="checkbox" id="all-edges">全部条件边</label></div>
           <div class="graph-scroll"><svg id="graph" viewBox="0 0 900 565" role="img" aria-label="LangGraph 实际节点和条件边"></svg></div>
-          <div class="graph-footer"><div class="legend"><span><i class="idle"></i>未执行</span><span><i class="done"></i>已执行</span><span><i class="active"></i>执行中</span><span><i class="waiting"></i>等待确认</span></div><span id="node-detail">点击节点查看职责</span></div>
+          <div class="graph-footer"><div class="legend"><span><i class="idle"></i>未执行</span><span><i class="done"></i>已执行</span><span><i class="active"></i>执行中</span><span><i class="waiting"></i>等待确认</span></div><span id="node-detail" aria-live="polite">点击节点查看职责</span></div>
         </section>
         <section class="details panel">
-          <div class="panel-heading"><div><span class="section-number">03</span><h2>执行证据</h2></div><button id="recover" class="secondary" hidden>恢复中断执行</button><span id="task-status" class="badge">尚无任务</span></div>
-          <div class="tabs" role="tablist" aria-label="执行证据"><button role="tab" aria-selected="true" data-tab="timeline" id="tab-timeline" aria-controls="evidence">节点事件</button><button role="tab" aria-selected="false" data-tab="state" id="tab-state" aria-controls="evidence">State</button><button role="tab" aria-selected="false" data-tab="tools" id="tab-tools" aria-controls="evidence">工具结果</button><button role="tab" aria-selected="false" data-tab="context" id="tab-context" aria-controls="evidence">Context / Messages</button><button role="tab" aria-selected="false" data-tab="vehicle" id="tab-vehicle" aria-controls="evidence">模拟车辆</button></div>
-          <div id="evidence" class="evidence" role="tabpanel" aria-labelledby="tab-timeline"><p class="empty-evidence">执行事件将在这里实时出现。</p></div>
+          <div class="panel-heading"><h2>证据</h2><button id="recover" class="secondary" hidden>恢复中断执行</button></div>
+          <div class="tabs" role="tablist" aria-label="执行证据"><button role="tab" aria-selected="true" data-tab="timeline" id="tab-timeline" aria-controls="evidence">事件</button><button role="tab" aria-selected="false" tabindex="-1" data-tab="tools" id="tab-tools" aria-controls="evidence">工具与车辆</button><button role="tab" aria-selected="false" tabindex="-1" data-tab="state" id="tab-state" aria-controls="evidence">状态</button></div>
+          <div id="evidence" class="evidence" role="tabpanel" aria-labelledby="tab-timeline" tabindex="0"><p class="empty-evidence">执行事件将在这里实时出现。</p></div>
+        </section>
         </section>
       </section>
     </div>
   </main>
-  <footer>LangGraph 原生 tasks / values 事件驱动 · SQLite checkpoint · 动作由独立安全执行层校验</footer>
 </body>
 </html>

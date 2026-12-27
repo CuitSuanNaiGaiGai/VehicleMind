@@ -65,6 +65,23 @@ class DrivingPerceptionSnapshot:
             "drivable_area_detected": self.drivable_area_detected,
         }
 
+    def to_world_payload(self) -> dict:
+        """返回 Context 之外仍需保留的道路原始语义。"""
+
+        return {
+            **self.to_context_kwargs(),
+            "drivable_ratio": self.drivable_ratio,
+            "road_entities": [
+                {
+                    "class_name": item.class_name,
+                    "bbox": (item.x1, item.y1, item.x2, item.y2),
+                    "confidence": item.confidence,
+                    "class_id": item.class_id,
+                }
+                for item in self.scene_result.objects
+            ],
+        }
+
 
 # ============================================================
 # Service

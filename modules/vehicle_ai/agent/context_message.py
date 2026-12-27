@@ -29,6 +29,8 @@ def build_context_message(
         field_quality=manager.field_quality,
     )
     selected_context = attach_field_evidence(selection.context, manager)
+    world_store = getattr(agent, "world_state_store", None)
+    world_payload = world_store.prompt_payload() if world_store is not None else None
 
     if debug:
         print("\n[Context Selector]")
@@ -49,7 +51,15 @@ def build_context_message(
             "role": "system",
             "content": (
                 "CURRENT RELEVANT VEHICLE CONTEXT:\n"
-                "No vehicle context is required for this request."
+                "No vehicle context is required for this request.\n\n"
+                + (
+                    "CURRENT WORLD STATE:\n"
+                    + json.dumps(
+                        world_payload, ensure_ascii=False, indent=2, default=str
+                    )
+                    if world_payload is not None
+                    else ""
+                )
             ),
         }
 
@@ -66,6 +76,12 @@ def build_context_message(
         indent=2,
         default=str,
     )
+    world_text = (
+        "\n\nCURRENT WORLD STATE:\n"
+        + json.dumps(world_payload, ensure_ascii=False, indent=2, default=str)
+        if world_payload is not None
+        else ""
+    )
     return {
         "role": "system",
         "content": (
@@ -73,6 +89,7 @@ def build_context_message(
             f"{context_json}\n\n"
             "DECISION BRIEF:\n"
             f"{decision_brief_json}\n\n"
+            f"{world_text}"
             "Cover each relevant required point concisely. Treat ABSENT only as an "
             "observation that no driver was detected, not proof that the cabin is empty. "
             "Explain unavailable fields without guessing their values. Keep driver "

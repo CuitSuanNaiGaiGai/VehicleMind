@@ -17,6 +17,7 @@ from modules.vehicle_ai.tools.base import ToolResult
 
 class GraphStorage:
     def __init__(self, path: str | Path):
+        self._closed = False
         if str(path) != ":memory:":
             path = Path(path).expanduser().resolve()
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -187,5 +188,15 @@ class GraphStorage:
         return None
 
     def close(self):
+        if self._closed:
+            return
+        self._closed = True
         self.connection.close()
         self.execution_connection.close()
+
+    def __del__(self):
+        """在测试或异常路径未显式关闭时释放 SQLite 连接。"""
+        try:
+            self.close()
+        except Exception:
+            pass

@@ -144,6 +144,10 @@ class ConversationNodes:
 
     def build_context(self, state):
         agent = self.agent
+        if agent.cockpit_sdk is not None:
+            from modules.vehicle_ai.tools.cockpit import sync_cockpit
+
+            sync_cockpit(agent.cockpit_sdk, agent.context_manager)
         message = agent._context_message(
             f"{agent.task.goal} {state['input_text']}", state["debug"]
         )
@@ -156,11 +160,22 @@ class ConversationNodes:
             {"role": "user", "content": state["input_text"]},
         ]
         memory = trip_memory_message(agent.tool_registry.names())
+        if agent.cockpit_sdk is not None:
+            from modules.vehicle_ai.tools.cockpit import cockpit_message
+
+            messages.insert(2, cockpit_message(agent.cockpit_sdk))
         if memory:
             messages.insert(3, memory)
         return {
             "messages": Overwrite(messages),
-            "context": {"prompt": message["content"]},
+            "context": {
+                "prompt": message["content"],
+                "world_state": (
+                    agent.world_state_store.prompt_payload()
+                    if getattr(agent, "world_state_store", None) is not None
+                    else None
+                ),
+            },
             "route": "decide",
         }
 
@@ -174,7 +189,7 @@ class ConversationNodes:
         try:
             response = self.agent.llm.chat_with_timeout(
                 deepcopy(state["messages"]),
-                self.agent.tool_registry.llm_schemas(),
+                self.agent.skill_registry.llm_schemas(),
                 timeout_seconds=remaining,
             )
         except Exception as error:

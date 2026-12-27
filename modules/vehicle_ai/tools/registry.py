@@ -12,6 +12,11 @@ from modules.vehicle_ai.tools.base import (
     ToolExecutionRecord,
     ToolResult,
 )
+from modules.vehicle_ai.tools.registry_helpers import (
+    RegistryRecordingMixin,
+    apply_safety_guard,
+    record_compatibility_result,
+)
 
 if TYPE_CHECKING:
     from modules.vehicle_ai.agent.policy import AgentPolicy, PolicyContext
@@ -50,7 +55,7 @@ class ConfirmationIssuer:
 # ============================================================
 
 
-class ToolRegistry:
+class ToolRegistry(RegistryRecordingMixin):
     """
     Central registry for VehicleMind tools.
 
@@ -90,6 +95,7 @@ class ToolRegistry:
         self._used_confirmation_ids: set[str] = set()
         self.__issuer_key = object()
         self.__issuer_available = True
+        self._safety_guard = None
 
     def take_confirmation_issuer(self) -> ConfirmationIssuer:
         """Transfer the sole confirmation-issuing capability to a controller."""
@@ -169,8 +175,32 @@ class ToolRegistry:
     def execution_history(self) -> tuple[ToolExecutionRecord, ...]:
         return tuple(deepcopy(self._execution_history))
 
+    def record_compatibility_result(
+        self,
+        name: str,
+        arguments: Mapping[str, Any],
+        result: ToolResult,
+        *,
+        requires_confirmation: bool,
+        user_intent: str = "",
+        policy: dict[str, Any] | None = None,
+    ) -> ToolResult:
+        return record_compatibility_result(
+            self,
+            name,
+            arguments,
+            result,
+            requires_confirmation=requires_confirmation,
+            user_intent=user_intent,
+            policy=policy,
+        )
+
     def set_trace_recorder(self, trace_recorder) -> None:
         self._trace_recorder = trace_recorder
+
+    def set_safety_guard(self, guard) -> None:
+        """设置旧接口执行前的统一安全监督回调。"""
+        self._safety_guard = guard
 
     def _retire_live_confirmation(self, confirmation: object | None) -> None:
         if (
@@ -179,69 +209,6 @@ class ToolRegistry:
         ):
             self._issued_confirmations.pop(confirmation.action_id)
             self._used_confirmation_ids.add(confirmation.action_id)
-
-    def _record(
-        self,
-        *,
-        name: str,
-        arguments: Mapping[str, Any],
-        requires_confirmation: bool,
-        confirmed: bool,
-        result: ToolResult,
-        user_intent: str,
-        policy: dict[str, Any],
-        started_at: float | None = None,
-        policy_latency_ms: float | None = None,
-        trace_correlation_id: str | None = None,
-    ) -> ToolResult:
-        result.policy = deepcopy(policy)
-        self._execution_history.append(
-            ToolExecutionRecord(
-                name=name,
-                arguments=deepcopy(dict(arguments)),
-                requires_confirmation=requires_confirmation,
-                confirmed=confirmed,
-                success=result.success,
-                error=result.error,
-                result_data=deepcopy(result.data),
-                user_intent=user_intent,
-                policy=deepcopy(policy),
-            )
-        )
-        if self._trace_recorder is not None:
-            correlation = (
-                {"correlation_id": trace_correlation_id}
-                if trace_correlation_id is not None
-                else {}
-            )
-            self._trace_recorder.emit(
-                "policy_decision",
-                latency_ms=policy_latency_ms,
-                attributes={
-                    **correlation,
-                    "tool_name": name,
-                    "decision": policy.get("decision"),
-                    "risk": policy.get("risk"),
-                    "reason": policy.get("reason"),
-                },
-            )
-            self._trace_recorder.emit(
-                "tool_result",
-                latency_ms=(
-                    (time.perf_counter() - started_at) * 1000
-                    if started_at is not None
-                    else None
-                ),
-                attributes={
-                    **correlation,
-                    "tool_name": name,
-                    "success": result.success,
-                    "error": result.error,
-                    "requires_confirmation": requires_confirmation,
-                    "confirmed": confirmed,
-                },
-            )
-        return result
 
     # ========================================================
     # Execute
@@ -255,6 +222,7 @@ class ToolRegistry:
         confirmation: object | None = None,
         user_intent: str = "",
         trace_correlation_id: str | None = None,
+        safety_checked: bool = False,
     ) -> ToolResult:
 
         started_at = time.perf_counter()
@@ -286,6 +254,18 @@ class ToolRegistry:
             )
 
         tool = self._tools[name]
+        if self._safety_guard is not None and not safety_checked:
+            guarded = apply_safety_guard(
+                self,
+                name,
+                arguments,
+                confirmation,
+                user_intent=user_intent,
+                started_at=started_at,
+                trace_correlation_id=trace_correlation_id,
+            )
+            if guarded is not None:
+                return guarded
         confirmed = False
         policy_started = time.perf_counter()
         try:

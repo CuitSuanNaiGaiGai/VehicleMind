@@ -113,8 +113,15 @@ def build_cabin_pipeline(
 
     def update(packet: InferredFrame) -> PerceptionCard:
         snapshot = packet.snapshot
+        world_payload = (
+            snapshot.to_world_payload()
+            if hasattr(snapshot, "to_world_payload")
+            else snapshot.to_context_kwargs()
+        )
         events = runtime.update_cabin(
-            metadata=snapshot.metadata, **snapshot.to_context_kwargs()
+            metadata=snapshot.metadata,
+            world_payload=world_payload,
+            **snapshot.to_context_kwargs(),
         )
         now = time.monotonic()
         return PerceptionCard(
@@ -170,8 +177,15 @@ def build_road_pipeline(
 
     def update(packet: InferredFrame) -> PerceptionCard:
         snapshot = packet.snapshot
+        world_payload = (
+            snapshot.to_world_payload()
+            if hasattr(snapshot, "to_world_payload")
+            else snapshot.to_context_kwargs()
+        )
         events = runtime.update_driving(
-            metadata=snapshot.metadata, **snapshot.to_context_kwargs()
+            metadata=snapshot.metadata,
+            world_payload=world_payload,
+            **snapshot.to_context_kwargs(),
         )
         now = time.monotonic()
         return PerceptionCard(

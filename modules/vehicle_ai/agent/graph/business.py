@@ -31,9 +31,15 @@ def plain(value):
 
 def capture(agent) -> dict[str, Any]:
     pending = agent.pending_actions.get()
+    cockpit = {}
+    if agent.cockpit_sdk is not None:
+        from modules.vehicle_ai.tools.cockpit import cockpit_state
+
+        cockpit = {"cockpit": cockpit_state(agent.cockpit_sdk)}
     return plain(
         deepcopy(
             {
+                **cockpit,
                 "task": agent.task.to_dict(),
                 "pending_action": pending.to_dict() if pending else None,
                 "history": agent.history,

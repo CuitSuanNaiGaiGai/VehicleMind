@@ -12,20 +12,7 @@ from modules.vehicle_ai.agent.dialogue_interpreter import (
 from modules.vehicle_ai.agent.dialogue_reducer import reduce_dialogue
 from modules.vehicle_ai.agent.task_state import AgentTask, TaskStatus
 from modules.vehicle_ai.llm.base import LLMResponse, LLMToolCall
-
-
-def proposal(intent, changes=(), reference=None, evidence="", reason=None):
-    return {
-        "intent": intent,
-        "changes": list(changes),
-        "reference": reference,
-        "evidence": evidence,
-        "clarification_reason": reason,
-    }
-
-
-def change(field, value, evidence, op="SET"):
-    return {"field": field, "op": op, "value": value, "evidence": evidence}
+from tests.vehicle_ai.dialogue_support import change, proposal
 
 
 class Client:
@@ -400,22 +387,9 @@ def test_removal_distance_continuation_rejects_unparsed_control_prose():
 
 @pytest.mark.parametrize(
     "text,suffix_value",
-    [("十五点五公里以内", 5.0), ("－15公里以内", 15.0)],
-)
-def test_distance_parser_rejects_chinese_decimal_and_full_width_negative_suffixes(
-    text, suffix_value
-):
-    item = proposal(
-        "UPDATE_CONSTRAINTS",
-        [change("max_distance_km", suffix_value, text)],
-        evidence=text,
-    )
-    assert validate_proposal(item, text) == "INVALID_DISTANCE"
-
-
-@pytest.mark.parametrize(
-    "text,suffix_value",
     [
+        ("十五点五公里以内", 5.0),
+        ("－15公里以内", 15.0),
         ("一百五十公里以内", 50.0),
         ("1 5公里以内", 5.0),
         ("−15公里以内", 15.0),

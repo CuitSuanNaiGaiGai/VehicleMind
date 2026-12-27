@@ -9,8 +9,9 @@ from modules.vehicle_ai.llm.base import BaseLLMClient, LLMResponse, LLMToolCall
 
 
 class WebDemoModel(BaseLLMClient):
-    def __init__(self, delay_seconds: float = 0.6):
+    def __init__(self, delay_seconds: float = 0.6, *, sdk_mode: bool = False):
         self.delay_seconds = delay_seconds
+        self.sdk_mode = sdk_mode
 
     def _call(self, name: str, arguments: dict) -> LLMResponse:
         return LLMResponse(
@@ -31,6 +32,24 @@ class WebDemoModel(BaseLLMClient):
         index = max(i for i, item in enumerate(messages) if item["role"] == "user")
         text = messages[index]["content"]
         results = [item for item in messages[index + 1 :] if item["role"] == "tool"]
+        if self.sdk_mode:
+            from apps.vehicle_ai_demo.web_intents import (
+                request_plan,
+                resolve_arguments,
+                summarize,
+            )
+
+            decoded = [json.loads(item["content"]) for item in results]
+            try:
+                plan = request_plan(text)
+                if decoded and not decoded[-1]["success"] or len(decoded) >= len(plan):
+                    return LLMResponse(
+                        summarize(decoded), [], response_model="scripted-web"
+                    )
+                operation, arguments = plan[len(decoded)]
+                return self._call(operation, resolve_arguments(arguments, decoded))
+            except (ValueError, KeyError, TypeError, IndexError) as error:
+                return LLMResponse(str(error), [], response_model="scripted-web")
         if results:
             result = json.loads(results[-1]["content"])
             if result.get("success") and "服务区" in text and len(results) == 1:
