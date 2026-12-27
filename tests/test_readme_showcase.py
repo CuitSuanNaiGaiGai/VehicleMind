@@ -28,7 +28,7 @@ def test_readme_has_reproducible_entrypoints_and_evidence() -> None:
         "apps.vehicle_ai_demo.replay_demo",
         "modules.vehicle_ai.evaluation.closed_loop.cli",
         "apps.vehicle_ai_demo.web_demo",
-        "909 passed, 2 skipped",
+        "919 passed, 2 deselected",
         "10/10",
         "80/120",
         "90/120",
