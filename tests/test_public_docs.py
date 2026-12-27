@@ -7,8 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_chinese_project_entry_and_detail_docs() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     first_screen = readme[:2500]
-    assert "基于 LangGraph 的多模态智能座舱 Agent 系统" in first_screen
-    assert "录制语义观测回放" in first_screen
+    assert "面向智能座舱的多模态 Robotics Agent" in first_screen
+    assert "录制语义观测" in first_screen
     assert "真实视频" in first_screen
     assert 'VM_RUN_ID="drowsy-rest-stop-$(date +%Y%m%d-%H%M%S)-$RANDOM"' in readme
     assert 'open "runs/$VM_RUN_ID/report.html"' in readme

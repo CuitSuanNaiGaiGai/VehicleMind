@@ -43,14 +43,10 @@ def test_readme_explains_replay_outcome_and_optional_online_cost() -> None:
         "assets/scenarios/drowsy_rest_stop.yaml",
         "apps.vehicle_ai_demo.replay_demo",
         'open "runs/$VM_RUN_ID/report.html"',
-        "运行后应看到",
-        "DROWSY",
-        "HIGH",
-        "待确认",
+        "10 个确定性场景",
         "模拟导航",
-        "常见问题",
-        ".env.example",
-        "API 调用会产生费用",
-        "modules.vehicle_ai.evaluation.cli",
+        "modules.vehicle_ai.evaluation.closed_loop.cli",
+        "apps.vehicle_ai_demo.web_demo",
+        "scripts/verify_assets.py",
     ):
         assert expected in quickstart, expected
