@@ -41,6 +41,7 @@ def build_default_tool_registry(
     *,
     extra_tools: tuple[ToolDefinition, ...] = (),
     navigation_config: NavigationConfig | None = None,
+    sdk=None,
 ) -> ToolRegistry:
 
     from modules.vehicle_ai.agent.policy import AgentPolicy, PolicyContext
@@ -59,8 +60,6 @@ def build_default_tool_registry(
             user_intent=user_intent,
         )
 
-    registry = ToolRegistry(AgentPolicy.from_yaml(), policy_context)
-
     all_tools = (
         build_climate_tools(context_manager)
         + build_media_tools(context_manager)
@@ -69,15 +68,38 @@ def build_default_tool_registry(
         + list(extra_tools)
     )
 
+    policy = AgentPolicy.from_yaml()
+    if sdk is not None:
+        from dataclasses import replace
+        from modules.vehicle_ai.agent.policy import ActionRisk
+        from modules.vehicle_ai.tools.cockpit import build_cockpit_tools
+
+        all_tools = build_cockpit_tools(sdk, context_manager) + list(extra_tools)
+        policy = replace(
+            policy,
+            tool_risks={
+                **policy.tool_risks,
+                **{
+                    tool.name: ActionRisk.READ_ONLY
+                    if tool.read_only
+                    else ActionRisk.CONFIRMATION_REQUIRED
+                    if tool.requires_confirmation
+                    else ActionRisk.REVERSIBLE_WRITE
+                    for tool in all_tools
+                },
+            },
+        )
+    registry = ToolRegistry(policy, policy_context)
     for tool in all_tools:
-        tool.read_only = tool.name in {
-            "get_vehicle_status",
-            "get_climate_status",
-            "get_media_status",
-            "search_nearby_rest_area",
-            "search_vehicle_knowledge",
-            "query_trip_events",
-        }
+        if sdk is None:
+            tool.read_only = tool.name in {
+                "get_vehicle_status",
+                "get_climate_status",
+                "get_media_status",
+                "search_nearby_rest_area",
+                "search_vehicle_knowledge",
+                "query_trip_events",
+            }
         registry.register(tool)
 
     return registry

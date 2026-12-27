@@ -48,12 +48,16 @@ from modules.vehicle_ai.tools import (
     ToolRegistry,
     build_default_tool_registry,
 )
-from modules.observation import ObservationMetadata
 from modules.config.events import EventTimingConfig
 from modules.config.agent_dialogue import AgentDialogueConfig
+from modules.vehicle_ai.world import WorldStateStore
+from modules.vehicle_ai.action import ActionLifecycleStore, ExecutionMonitor
+from modules.vehicle_ai.safety import SafetySupervisor
+from modules.vehicle_ai.skills import SkillExecutor, SkillRegistry
+from modules.vehicle_ai.runtime_methods import RuntimeWorldMethods
 
 
-class VehicleMindRuntime:
+class VehicleMindRuntime(RuntimeWorldMethods):
     """
     Unified VehicleMind runtime.
 
@@ -89,12 +93,19 @@ class VehicleMindRuntime:
         checkpoint_path: str | Path = ":memory:",
         thread_id: str | None = None,
         graph_recursion_limit: int = 256,
+        sdk=None,
     ):
         # ====================================================
         # Shared context
         # ====================================================
 
         self.context_manager = ContextManager(quality_clock=quality_clock)
+        self.world_state_store = WorldStateStore()
+        self.sdk = sdk
+        if sdk is not None:
+            from modules.vehicle_ai.tools.cockpit import sync_cockpit
+
+            sync_cockpit(sdk, self.context_manager)
 
         # ====================================================
         # Perception adapters
@@ -155,7 +166,13 @@ class VehicleMindRuntime:
             self.context_manager,
             extra_tools=knowledge_tools + memory_tools,
             navigation_config=navigation_config,
+            sdk=sdk,
         )
+        self.skill_registry = SkillRegistry.from_tool_registry(self.tools)
+        self.action_lifecycle = ActionLifecycleStore(checkpoint_path)
+        self.safety_supervisor = SafetySupervisor(self.action_lifecycle)
+        self.skill_executor = SkillExecutor(self.tools, self.skill_registry)
+        self.execution_monitor = ExecutionMonitor(self.action_lifecycle)
 
         # ====================================================
         # Vehicle Agent
@@ -179,6 +196,8 @@ class VehicleMindRuntime:
             checkpoint_path=str(checkpoint_path),
             thread_id=thread_id,
             graph_recursion_limit=graph_recursion_limit,
+            sdk=sdk,
+            skills=self.skill_registry,
         )
         recommendation = AgentPolicy.from_yaml().recommendation
         if not enable_event_recommendations:
@@ -406,49 +425,9 @@ class VehicleMindRuntime:
     # Cabin Perception
     # ========================================================
 
-    def update_cabin(
-        self,
-        metadata: ObservationMetadata | None = None,
-        at_ms: int | None = None,
-        **kwargs,
-    ):
-        if metadata is not None and not metadata.valid:
-            self.context_manager.mark_invalid_observation("driver", metadata)
-            self.event_detector.invalidate_observation("driver")
-            return []
-        changes = self.cabin.update(observation=metadata, **kwargs)
-
-        return self._process_changes(changes, observed_domain="driver", at_ms=at_ms)
-
     # ========================================================
     # Driving Perception
     # ========================================================
-
-    def update_driving(
-        self,
-        metadata: ObservationMetadata | None = None,
-        at_ms: int | None = None,
-        **kwargs,
-    ):
-        if metadata is not None and not metadata.valid:
-            self.context_manager.mark_invalid_observation("road", metadata)
-            self.event_detector.invalidate_observation("road")
-            return []
-        changes = self.driving.update(observation=metadata, **kwargs)
-
-        return self._process_changes(changes, observed_domain="road", at_ms=at_ms)
-
-    def update_vehicle(
-        self,
-        metadata: ObservationMetadata | None = None,
-        **kwargs,
-    ):
-        if metadata is not None and not metadata.valid:
-            self.context_manager.mark_invalid_observation("vehicle", metadata)
-            return []
-        changes = self.context_manager.update_vehicle(observation=metadata, **kwargs)
-
-        return self._process_changes(changes)
 
     # ========================================================
     # Agent
@@ -479,3 +458,5 @@ class VehicleMindRuntime:
         """先等待事件建议线程退出，再关闭图持久化连接。"""
         self._recommendation_executor.shutdown(wait=True)
         self.agent.close()
+        if hasattr(self, "action_lifecycle"):
+            self.action_lifecycle.close()

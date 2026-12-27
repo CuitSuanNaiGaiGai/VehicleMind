@@ -366,6 +366,11 @@ class VehicleAgentWorkflow:
     def _restore_vehicle(self, raw):
         from modules.vehicle_ai.context.enums import NavigationState
 
+        if self.agent.cockpit_sdk is not None:
+            from modules.vehicle_ai.tools.cockpit import sync_cockpit
+
+            sync_cockpit(self.agent.cockpit_sdk, self.agent.context_manager)
+            return
         values = deepcopy(raw)
         values.pop("updated_at", None)
         values.pop("source", None)

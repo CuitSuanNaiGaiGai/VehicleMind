@@ -14,6 +14,7 @@ def append_messages(left: list[dict], right: list[dict]) -> list[dict]:
 class AgentGraphState(TypedDict, total=False):
     # 业务状态由节点输出写回；VehicleAgent 属性只是兼容现有工具的视图。
     simulated_vehicle: dict[str, Any]
+    cockpit: dict[str, Any]
     task: dict[str, Any]
     pending_action: dict[str, Any] | None
     history: list[dict]

@@ -75,6 +75,26 @@ Runtime 默认使用进程内 `InMemorySaver` 保存单座舱 Demo / 测试的 c
 | **支持模块** | 可选 LightRAG 提供知识检索，SQLite 行程记忆提供只读历史事件查询；见[知识工具](modules/vehicle_ai/knowledge/tool.py)与[事件存储](modules/vehicle_ai/memory/event_store.py) |
 | **追踪与评测** | 图执行 trace 关联 Agent 工作流与 trial；离线回放保留配置快照、断言和中文 HTML 报告，见[评测运行器](modules/vehicle_ai/evaluation/runner.py) |
 
+## 座舱 SDK 与实际需求
+
+座舱 Web 模式通过独立的[模拟 SDK](modules/vehicle_ai/sdk/__init__.py)提供车身、空调、舒适、导航、媒体、能源、通信、人机交互、用户配置和感知事件十个能力域。[工具适配器](modules/vehicle_ai/tools/cockpit.py)将 SDK 接入既有 ToolRegistry；LangGraph 负责意图处理、工具调用、确认中断和恢复。SDK 保存设备状态，ContextManager 持有语义投影，历史图快照不会覆盖已经生效的设备状态。
+
+| 实际需求 | 设计动机 | 可操作场景 |
+|---|---|---|
+| 一句话完成多个座舱操作 | 把跨域请求拆成有顺序、可检查的工具步骤 | 副驾调温与座椅加热、除雾、查询电量后搜索充电站并导航 |
+| 电话、音乐和语音共享音频资源 | 用确定性焦点规则协调设备，而非让模型猜测播放状态 | 来电抢占、语音中断、挂断后按用户意图恢复音乐 |
+| 设备超时不能等同于未执行 | 持久化命令回执，区分执行前失败与执行后响应丢失 | 注入单次故障，查看部分完成结果与只读回查 |
+| 确认与操作可能跨进程 | LangGraph checkpoint 与 SDK 设备账本分别持久化 | 重启后恢复待确认动作；命令 ID 幂等，敏感操作仍需确认 |
+| 项目结果应可复现 | 使用显式仿真时钟和状态事件 | 推进时间观察温度变化、导航进度、媒体与充电状态 |
+
+前端提供座舱总览、真实工作流、SDK 能力表单、命令回执和模拟环境控制。SDK 表单提交到 Agent，不直接执行设备写操作。模拟语音把输入文字作为识别事件交给同一工作流；电话、地图、媒体和车身均为本地仿真，不连接真实车辆或通信服务。离线脚本仅覆盖页面列出的场景及结构化能力操作；开放式中文理解使用显式选择的 Qwen / GLM。
+
+```bash
+uv run python -m apps.vehicle_ai_demo.web_demo --port 8766
+```
+
+打开 `http://127.0.0.1:8766`。默认离线脚本不调用在线 API；模型配置沿用现有 `.env`。基础 CLI、视频感知和历史回放入口保留原有运行方式。
+
 <a id="architecture"></a>
 ## 🧠 系统架构
 
@@ -113,6 +133,27 @@ flowchart LR
 ```
 
 本地视频感知与录制观测都汇入 Context Manager，再进入 Agent 工作流。用户批准后，图从中断处继续，由 ToolRegistry 检查策略并执行工具。Agent 可使用 Qwen / GLM 在线 API，也可使用确定性脚本模型复现审批与恢复流程。
+
+<a id="robotics-agent-v1"></a>
+## Robotics Agent v1 闭环基础
+
+当前工作树在保留原有座舱 Agent 的基础上，增加了面向闭环执行的基础模块：
+
+- `ObservationEnvelope` 统一来源、时间戳、序号、质量和负载
+- `WorldStateStore` 保存版本化状态、有限历史、道路实体轨迹和冲突记录
+- `SkillRegistry` 在现有 ToolRegistry 之上提供技能风险、前置条件和验证描述
+- `ActionLifecycleStore` 记录动作从计划到结果验证的状态变化，并支持 SQLite 持久化
+- `SafetySupervisor` 在技能执行前执行参数、车辆状态、确认和过期状态检查
+- `TaskGraphExecutor` 支持依赖步骤、确认、有限重试、恢复和安全停止
+
+无密钥运行 10 个确定性闭环场景：
+
+```bash
+uv run --group dev python -m modules.vehicle_ai.evaluation.closed_loop.cli \
+  --output runs/closed_loop/v1.json
+```
+
+这些场景使用当前模拟车机和 ToolRegistry，结果用于验证任务状态机、确认门、动作收据和失败恢复。它们不代表真实车辆控制或真实机器人执行。设计和评测协议见 [Architecture v1](docs/architecture-v1.md) 和 [Evaluation Protocol v1](docs/evaluation-protocol-v1.md)。
 
 <a id="stack"></a>
 ## 🛠️ 技术栈与个人工作
@@ -297,6 +338,11 @@ VehicleMind/
 ├── modules/cabin/         # 驾驶员状态证据与感知服务
 ├── modules/driving/       # 道路目标、车道、可行驶区
 ├── modules/vehicle_ai/    # 上下文、事件、Agent、工具与评测
+├── modules/vehicle_ai/world/   # ObservationEnvelope 与版本化 World State
+├── modules/vehicle_ai/skills/  # ToolRegistry 兼容的类型化技能
+├── modules/vehicle_ai/action/  # 动作生命周期、监控与收据
+├── modules/vehicle_ai/safety/  # 确定性安全监督
+├── modules/vehicle_ai/task/    # TaskGraph 和闭环执行器
 ├── assets/demo/           # 首页演示素材
 ├── assets/scenarios/      # 可复现离线场景
 ├── scenarios/agent_eval/  # 候选场景、冻结内部基准和开发回归变体
@@ -321,7 +367,7 @@ LLM 只提出工具请求，敏感动作由确定性执行层保存为 PendingAc
 <a id="limitations"></a>
 ## 🧭 运行范围与后续方向
 
-项目提供三种运行方式：录制观测与脚本模型复现 Agent 工作流；自备本地视频与权重运行感知并接入 Agent；录制场景与 Qwen / GLM API 运行在线 Agent 调试和评测。三种方式的车辆状态与工具执行均使用本地模拟车机。证据口径和运行边界见[项目证据与限制](docs/project_limits.md)。
+项目提供录制回放、离线视频感知、在线 Agent 调试和确定性闭环评测。当前车辆状态、技能执行和闭环场景均使用本地模拟车机。真实视频运行依赖外部模型权重，感知精度需要独立对齐标签。证据口径和运行边界见[项目证据与限制](docs/project_limits.md)以及[重构基线](docs/refactor-baseline.md)。
 
 后续优先完善主案例与可核验结果，补齐独立人工审定的 Agent 场景集和舱内外小样本标注验证；进度见[todolist.md](todolist.md)。
 
@@ -332,3 +378,5 @@ LLM 只提出工具请求，敏感动作由确定性执行层保存为 PendingAc
 **VehicleMind · 让感知结果进入可解释、可确认、可复现的 Agent 决策链路。**
 
 </div>
+
+本地语音识别：运行 `uv sync --extra speech`，启动现有 Web 演示后点击“麦克风”授权录音，再点击停止。音频在本地 CPU int8 模式转写，最终文字可编辑，点击发送后进入现有 LangGraph；识别过程不会执行设备操作。默认 faster-whisper `small` 模型首次使用会下载权重，可通过 `VEHICLEMIND_ASR_MODEL` 配置模型名称或部署者指定的本地路径。浏览器请求回声消除、降噪和自动增益，实际效果由浏览器和设备决定。每次最长 30 秒、5 MiB，不支持自动切换识别服务。

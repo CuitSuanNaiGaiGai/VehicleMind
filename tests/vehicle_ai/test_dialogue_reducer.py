@@ -3,20 +3,7 @@ from copy import deepcopy
 from modules.vehicle_ai.agent.dialogue_reducer import reduce_dialogue
 from modules.vehicle_ai.agent.dialogue_state import ConstraintValue
 from modules.vehicle_ai.agent.task_state import AgentTask, TaskStatus
-
-
-def proposal(intent, changes=(), reference=None, evidence="", reason=None):
-    return {
-        "intent": intent,
-        "changes": list(changes),
-        "reference": reference,
-        "evidence": evidence,
-        "clarification_reason": reason,
-    }
-
-
-def change(field, value, evidence, op="SET"):
-    return {"field": field, "op": op, "value": value, "evidence": evidence}
+from tests.vehicle_ai.dialogue_support import change, proposal
 
 
 def test_update_and_remove_are_explicit_and_source_checked():

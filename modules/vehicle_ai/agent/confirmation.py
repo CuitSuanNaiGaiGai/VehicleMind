@@ -73,6 +73,26 @@ class ActionConfirmationController:
         )
 
     def confirm(self, action_id: str) -> ToolResult:
+        grant, user_intent = self.consume_grant(action_id)
+        if grant is None:
+            return ToolResult(
+                success=False,
+                message="No matching live pending action was found.",
+                error="INVALID_CONFIRMATION",
+            )
+        pending = self.pending_actions.get()
+        tool_name = pending.tool_name if pending is not None else grant.tool_name
+        arguments = dict(grant.arguments)
+        return self.tool_registry.execute(
+            tool_name,
+            arguments,
+            confirmation=grant,
+            user_intent=user_intent,
+        )
+
+    def consume_grant(self, action_id: str):
+        """消费一次确认并返回绑定工具的执行凭据。"""
+
         pending = self.pending_actions.get()
         user_intent = (
             str(pending.metadata.get("user_intent", ""))
@@ -81,22 +101,13 @@ class ActionConfirmationController:
         )
         confirmation = self.pending_actions.consume(action_id)
         if confirmation is None:
-            return ToolResult(
-                success=False,
-                message="No matching live pending action was found.",
-                error="INVALID_CONFIRMATION",
-            )
+            return None, user_intent
         grant = self.__confirmation_issuer.issue(
             confirmation.action_id,
             confirmation.tool_name,
             confirmation.arguments,
         )
-        return self.tool_registry.execute(
-            confirmation.tool_name,
-            dict(confirmation.arguments),
-            confirmation=grant,
-            user_intent=user_intent,
-        )
+        return grant, user_intent
 
     def reject(self, action_id: str) -> ToolResult:
         if not self.pending_actions.reject(action_id):

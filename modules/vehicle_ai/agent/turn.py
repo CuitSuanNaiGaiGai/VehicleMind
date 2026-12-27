@@ -17,7 +17,10 @@ if TYPE_CHECKING:
 
 def reconcile(agent: "VehicleAgent", name: str, result):
     """Read back state without treating matching current state as execution proof."""
-    if name in {"set_ac", "set_temperature"}:
+    if agent.cockpit_sdk is not None:
+        domain = agent.tool_registry.get(name).category
+        query = f"get_{domain}_status"
+    elif name in {"set_ac", "set_temperature"}:
         query = "get_climate_status"
     elif name in {"play_music", "pause_music", "set_volume"}:
         query = "get_media_status"

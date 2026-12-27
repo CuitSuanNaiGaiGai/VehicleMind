@@ -78,6 +78,18 @@ class ToolNodes(ConversationNodes):
             self.agent, str(arguments.get("poi_id", ""))
         )
         if (
+            self.agent.cockpit_sdk is not None
+            and name == "start_navigation"
+            and not candidate
+        ):
+            from modules.vehicle_ai.tools.cockpit import navigation_candidate
+
+            candidate = navigation_candidate(state["messages"], arguments["poi_id"])
+            if candidate is None and pending is None:
+                return self.fail(
+                    "UNGROUNDED_POI_ID", "请先搜索地点，再从本轮搜索结果选择导航目标。"
+                )
+        if (
             definition is not None
             and definition.requires_confirmation
             and (
@@ -190,6 +202,16 @@ class ToolNodes(ConversationNodes):
             }
         if result.data.get("outcome_unknown"):
             return {"route": "reconcile_write"}
+        if (
+            self.agent.cockpit_sdk is not None
+            and not result.success
+            and result.error != "CONFIRMATION_REQUIRED"
+            and self.agent.pending_actions.get() is None
+        ):
+            return self.fail(
+                result.error or "SDK_ERROR",
+                f"{result.message}；后续操作已停止，已完成的操作保留。",
+            )
         self.agent._update_action_state(name, result)
         budget.remaining()
         message = tool_message(call, result.to_dict())

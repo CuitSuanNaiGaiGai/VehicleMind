@@ -46,6 +46,7 @@ from modules.vehicle_ai.tools import (
     ToolRegistry,
     ToolResult,
 )
+from modules.vehicle_ai.skills import SkillRegistry
 
 
 class VehicleAgent:
@@ -68,12 +69,16 @@ class VehicleAgent:
         checkpoint_path: str = ":memory:",
         thread_id: str | None = None,
         graph_recursion_limit: int = 256,
+        sdk=None,
+        skills: SkillRegistry | None = None,
     ):
         self.llm = llm
+        self.cockpit_sdk = sdk
 
         self.context_manager = context_manager
 
         self.tool_registry = tool_registry
+        self.skill_registry = skills or SkillRegistry.from_tool_registry(tool_registry)
         self.current_user_intent = ""
         self._turn_music_warning = ""
         self._turn_music_paused = False

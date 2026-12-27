@@ -38,3 +38,13 @@ class CabinPerceptionSnapshot:
             "recent_yawns": self.recent_yawns,
             "blink_count": self.blink_count,
         }
+
+    def to_world_payload(self) -> dict[str, Any]:
+        """返回保留观测语义的 WorldState 载荷。"""
+
+        return {
+            **self.to_context_kwargs(),
+            "face_visible": self.face_visible,
+            "current_yawn": self.current_yawn,
+            "perclos_ready": self.perclos_ready,
+        }

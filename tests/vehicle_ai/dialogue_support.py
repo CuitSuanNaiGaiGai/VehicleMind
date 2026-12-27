@@ -1,4 +1,4 @@
-"""Shared deterministic fixtures for business-dialogue flow tests."""
+"""业务对话测试共用的协议构造器与确定性运行环境。"""
 
 import json
 
@@ -8,17 +8,24 @@ from modules.vehicle_ai.replay.scripted_llm import ScriptedLLMClient
 from modules.vehicle_ai.runtime import VehicleMindRuntime
 
 
+def proposal(intent, changes=(), reference=None, evidence="", reason=None):
+    return {
+        "intent": intent,
+        "changes": list(changes),
+        "reference": reference,
+        "evidence": evidence,
+        "clarification_reason": reason,
+    }
+
+
+def change(field, value, evidence, op="SET"):
+    return {"field": field, "op": op, "value": value, "evidence": evidence}
+
+
 def interpretation(intent, *, changes=(), reference=None, evidence="找附近服务区"):
     return ScriptedResponse(
         content=json.dumps(
-            {
-                "intent": intent,
-                "changes": list(changes),
-                "reference": reference,
-                "evidence": evidence,
-                "clarification_reason": None,
-            },
-            ensure_ascii=False,
+            proposal(intent, changes, reference, evidence), ensure_ascii=False
         )
     )
 
