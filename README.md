@@ -17,6 +17,7 @@ VehicleMind 把驾驶员、道路和车辆状态接入 LangGraph，使用版本�
 - SkillRegistry 在现有 ToolRegistry 上声明风险、前置条件、验证查询和安全停止行为
 - SafetySupervisor 独立执行参数、车辆状态、确认和状态新鲜度检查
 - TaskGraphExecutor 负责依赖步骤、动作生命周期、结果监控、有限重试和重新规划
+- MissionManager 负责事件驱动的主动建议、跨轮次任务、暂停恢复取消和 Mission 时间线
 
 ## Architecture
 
@@ -86,6 +87,16 @@ uv run --group dev python -m modules.vehicle_ai.evaluation.closed_loop.cli \
 
 当前包含 10 个确定性场景，覆盖正常任务、用户拒绝、行驶中安全拦截、替代候选重规划、过期状态、参数漂移、确认重放、未知结果、只读重试和任务取消。
 
+### Robotics Agent v1.2 Mission 评测
+
+```bash
+uv run --group dev python -m pytest \
+  tests/vehicle_ai/test_mission_v12.py \
+  tests/vehicle_ai/test_mission_eval_v12.py -q
+```
+
+Mission 层监听高风险事件，创建持久化 `RestStopMission`，支持用户接受、暂停、恢复、取消和时间线查询。v1.2 场景集包含 12 个确定性 Mission 场景。
+
 ### Web Cockpit Demo
 
 ```bash
@@ -111,6 +122,7 @@ python scripts/verify_assets.py --schema-only
 | 自动化测试 | **909 passed, 2 skipped** | 2 个跳过项需要本地 LightRAG live 服务 |
 | 覆盖率 | **77%** | `pytest -m "not hardware and not online" --cov=modules` |
 | Robotics Agent v1.1 闭环场景 | **10/10** | 当前 Cockpit SDK 和模拟工具 |
+| Robotics Agent v1.2 Mission 场景 | **12/12** | MissionStore、EventBus 和当前闭环执行器 |
 | A6 Qwen | **80/120** | 40 个冻结场景，每个场景 3 次，AI 辅助语义审核 |
 | A6 GLM | **90/120** | 40 个冻结场景，每个场景 3 次，AI 辅助语义审核 |
 | 道路感知性能 | **8.87–8.89 FPS CPU** | Apple M5，固定视频，YOLOPv2 |

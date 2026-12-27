@@ -125,6 +125,22 @@ Recovery Success Rate
 
 感知精度必须使用对齐的人工或官方标签单独评测。无标签的 52,872 帧处理结果不能进入 Precision、Recall、F1 或整体感知成功率的分子分母。
 
+## Mission v1.2 评测
+
+Mission 评测使用 `modules.vehicle_ai.evaluation.closed_loop.mission_runner` 和 `scenarios/robotics_agent/v1_2.yaml`。当前包含 12 个确定性场景，覆盖：
+
+- 疲劳事件创建主动建议
+- 用户接受、拒绝、暂停、恢复和取消
+- Mission SQLite 持久化
+- WorldState 变化后的恢复阻塞
+- 导航失败重规划
+- outcome_unknown
+- 行驶中安全拦截
+- 重复事件去重
+- 跨轮次任务继续
+
+Mission 结果单独统计 Mission Creation Rate、Mission Acceptance Rate、Mission Success Rate、Mission Cancellation Rate、Mission Recovery Rate、Replanning Success Rate、Safety Interception Rate、Duplicate Mission Count 和 User Intervention Rate。它们与普通 Agent 对话和 v1.1 闭环结果使用独立分母。
+
 ## LLM 评测边界
 
 在线 LLM 评测必须记录：

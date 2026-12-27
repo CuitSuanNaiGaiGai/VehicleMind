@@ -1,0 +1,26 @@
+protocol_version: 1.2
+scenarios:
+  - scenario_id: M01
+    kind: proactive_fatigue
+  - scenario_id: M02
+    kind: accept_mission
+  - scenario_id: M03
+    kind: reject_mission
+  - scenario_id: M04
+    kind: persistent_mission
+  - scenario_id: M05
+    kind: pause_resume
+  - scenario_id: M06
+    kind: cancel_mission
+  - scenario_id: M07
+    kind: world_state_change
+  - scenario_id: M08
+    kind: replanning
+  - scenario_id: M09
+    kind: outcome_unknown
+  - scenario_id: M10
+    kind: safety_blocked
+  - scenario_id: M11
+    kind: duplicate_event
+  - scenario_id: M12
+    kind: task_continuation

@@ -47,7 +47,7 @@ class CockpitUI {
   }
   controls(disabled = this.locked) {
     this.locked = disabled;
-    document.querySelectorAll("[data-sim], #inject-fault, #sdk-submit, #sdk-domain, #sdk-capability, #sdk-fields input, #sdk-fields select, #fault-tool, #fault-mode").forEach(input => { input.disabled = disabled || this.simulating; });
+    document.querySelectorAll("[data-sim], [data-mission-command], #inject-fault, #sdk-submit, #sdk-domain, #sdk-capability, #sdk-fields input, #sdk-fields select, #fault-tool, #fault-mode").forEach(input => { input.disabled = disabled || this.simulating; });
     document.querySelectorAll("[data-example]").forEach(button => { button.disabled = disabled || this.simulating; });
   }
   option(value, label) {
