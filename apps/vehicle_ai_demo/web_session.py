@@ -125,6 +125,7 @@ class WebSession:
                     "busy": self.busy,
                     "active_node": self.active_node,
                     "last_error": self.last_error,
+                    "missions": self.runtime.mission_manager.view(),
                     "next": self.next_nodes,
                     "pending_action": pending,
                     "conversation": [

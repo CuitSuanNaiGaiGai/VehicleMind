@@ -122,10 +122,29 @@ function render(next) {
     byId("pending-arguments").textContent = JSON.stringify({action_id: pending.action_id, arguments: pending.arguments}, null, 2);
   }
   byId("recover").hidden = !view.next.length || waiting;
+  renderMissions(view.missions);
   if (view.last_error) showError(view.last_error);
   diagram.updateRoute(state.graph_trace);
   updateControls();
   scheduleEvidence();
+}
+
+function renderMissions(missions) {
+  if (!missions) return;
+  const active = missions.active;
+  const status = byId("mission-status");
+  const summary = byId("mission-summary");
+  const timeline = byId("mission-timeline");
+  if (!status || !summary || !timeline) return;
+  if (!active) {
+    status.textContent = "暂无活动任务";
+    summary.textContent = "触发疲劳或安全事件后，Mission 会出现在这里。";
+    timeline.textContent = "";
+    return;
+  }
+  status.textContent = active.status;
+  summary.textContent = `${active.goal} · ${active.mission_id}`;
+  timeline.textContent = JSON.stringify(missions.timeline || [], null, 2);
 }
 
 function scheduleEvidence() {
@@ -308,6 +327,18 @@ document.querySelectorAll("[data-example]").forEach(button => button.addEventLis
 byId("confirm").addEventListener("click", () => { if (view?.pending_action) submit("confirm", {action_id: view.pending_action.action_id}); });
 byId("reject").addEventListener("click", () => { if (view?.pending_action) submit("reject", {action_id: view.pending_action.action_id}); });
 byId("recover").addEventListener("click", () => submit("recover", {}));
+document.querySelectorAll("[data-mission-command]").forEach(button => button.addEventListener("click", async () => {
+  const active = view?.missions?.active;
+  if (!active) return;
+  try {
+    await api("/api/simulation", {
+      action: "mission",
+      command: button.dataset.missionCommand,
+      mission_id: active.mission_id,
+    });
+    render(await api("/api/state"));
+  } catch (error) { showError(error.message); }
+}));
 byId("new-session").addEventListener("click", async () => {
   if (localSubmitting || view?.busy || !connected) return;
   speechInput.cancel();

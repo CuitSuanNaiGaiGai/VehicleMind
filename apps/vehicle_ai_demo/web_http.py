@@ -36,7 +36,15 @@ POST_FIELDS = {
     "/api/confirm": {"action_id"},
     "/api/reject": {"action_id"},
     "/api/recover": set(),
-    "/api/simulation": {"action", "seconds", "enabled", "tool", "mode"},
+    "/api/simulation": {
+        "action",
+        "seconds",
+        "enabled",
+        "tool",
+        "mode",
+        "command",
+        "mission_id",
+    },
 }
 LOGGER = logging.getLogger(__name__)
 

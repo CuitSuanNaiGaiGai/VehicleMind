@@ -41,6 +41,11 @@ from modules.vehicle_ai.knowledge.profile_router import ProfileRouter
 from modules.vehicle_ai.knowledge.tool import KnowledgeClient, build_knowledge_tool
 from modules.vehicle_ai.memory import TripEvent, TripEventStore, build_trip_memory_tool
 from modules.vehicle_ai.memory.trace_persistence import trace_to_trip_event
+from modules.vehicle_ai.mission import (
+    MissionManager,
+    MissionStore,
+    ProactiveMissionAgent,
+)
 
 from modules.vehicle_ai.tools import (
     NavigationConfig,
@@ -122,6 +127,12 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         self.event_detector = EventDetector(timing=event_timing)
 
         self.event_bus = EventBus()
+        self.mission_store = MissionStore(checkpoint_path)
+        self.mission_manager = MissionManager(
+            self.mission_store, self.world_state_store
+        )
+        self.proactive_mission_agent = ProactiveMissionAgent(self.mission_manager)
+        self.event_bus.subscribe_all(self._on_mission_event)
         self.trip_event_store = trip_event_store
         self.trip_memory_errors: list[str] = []
         self.trip_id = trip_id or uuid.uuid4().hex
@@ -240,6 +251,19 @@ class VehicleMindRuntime(RuntimeWorldMethods):
                 return
             self._recommendation_future = self._recommendation_executor.submit(
                 self._run_recommendation, event
+            )
+
+    def _on_mission_event(self, event: VehicleEvent) -> None:
+        mission = self.proactive_mission_agent.on_event(event)
+        if mission is not None:
+            self.mission_manager.timeline(
+                mission,
+                "risk_event",
+                payload={
+                    "event_id": event.event_id,
+                    "event_type": event.type.value,
+                    "message": event.message,
+                },
             )
 
     def _run_recommendation(self, event: VehicleEvent) -> None:
@@ -445,6 +469,9 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         debug: bool = True,
     ) -> str:
 
+        mission_answer = self.mission_manager.handle_text(text)
+        if mission_answer is not None:
+            return mission_answer
         return self.agent.chat(
             text,
             debug=debug,
@@ -466,3 +493,5 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         self.agent.close()
         if hasattr(self, "action_lifecycle"):
             self.action_lifecycle.close()
+        if hasattr(self, "mission_store"):
+            self.mission_store.close()

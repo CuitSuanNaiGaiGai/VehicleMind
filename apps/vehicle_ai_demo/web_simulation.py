@@ -12,6 +12,7 @@ FIELDS = {
     "normal": {"action"},
     "incoming_call": {"action"},
     "fault": {"action", "tool", "mode"},
+    "mission": {"action", "command", "mission_id"},
 }
 
 
@@ -56,6 +57,19 @@ def apply_simulation(runtime, payload: dict):
         )
     elif action == "incoming_call":
         sdk.ingest("communication", {"incoming_contact_id": "contact_001"})
+    elif action == "mission":
+        mission_id = payload["mission_id"]
+        command = payload["command"]
+        if command == "accept":
+            runtime.mission_manager.accept(mission_id)
+        elif command == "pause":
+            runtime.mission_manager.pause(mission_id)
+        elif command == "resume":
+            runtime.mission_manager.resume(mission_id)
+        elif command == "cancel":
+            runtime.mission_manager.cancel(mission_id)
+        else:
+            raise ValueError("Mission 命令无效")
     else:
         if not isinstance(payload["tool"], str) or not isinstance(payload["mode"], str):
             raise ValueError("故障工具与模式必须是字符串")
