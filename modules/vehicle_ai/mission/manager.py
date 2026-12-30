@@ -10,6 +10,7 @@ from modules.vehicle_ai.mission.models import (
     MissionStatus,
     MissionTimelineEvent,
 )
+from modules.vehicle_ai.mission.arbitration import MissionArbitrator
 from modules.vehicle_ai.mission.policies import MissionProposal
 from modules.vehicle_ai.mission.store import MissionStore
 from modules.vehicle_ai.mission.transitions import MISSION_TRANSITIONS
@@ -23,6 +24,7 @@ class MissionManager:
     def __init__(self, store: MissionStore, world_store: WorldStateStore) -> None:
         self.store = store
         self.world_store = world_store
+        self.arbitrator = MissionArbitrator(store, world_store)
         self._cancel_execution_hook: Callable[[Mission], None] | None = None
         self._refresh_confirmation_hook: Callable[[Mission], None] | None = None
 
@@ -168,6 +170,12 @@ class MissionManager:
             f"mission_{status.value.lower()}",
             payload={"reason": reason} if reason else {},
         )
+        if status in {
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+        }:
+            self.arbitrator.unblock_ready()
         return mission
 
     def accept(self, mission_id: str) -> Mission:
@@ -176,6 +184,8 @@ class MissionManager:
             raise KeyError(f"unknown mission: {mission_id}")
         if mission.status is not MissionStatus.PROPOSED:
             return mission
+        if not self.arbitrator.admit(mission):
+            return self.store.get(mission_id) or mission
         mission = self.transition(
             mission_id, MissionStatus.ACCEPTED, reason="USER_ACCEPTED"
         )
@@ -229,6 +239,8 @@ class MissionManager:
                 reason="WORLD_STATE_STALE",
                 user_intervention_required=True,
             )
+        if not self.arbitrator.admit(mission):
+            return self.store.get(mission_id) or mission
         return self.transition(mission_id, MissionStatus.RUNNING, reason="USER_RESUMED")
 
     def cancel(self, mission_id: str) -> Mission:

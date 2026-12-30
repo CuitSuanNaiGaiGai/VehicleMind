@@ -234,6 +234,8 @@ class RuntimeWorldMethods:
             self.world_state_store,
             confirmation_stage=self.stage_skill_confirmation,
             confirmation_grant=self.consume_skill_confirmation,
+            arbitrator=self.mission_manager.arbitrator,
+            mission_id=mission.mission_id,
         )
         result = executor.run(task, user_intent=mission.goal)
         pending = self.agent.pending_actions.get()

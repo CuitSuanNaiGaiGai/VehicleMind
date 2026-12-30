@@ -11,7 +11,7 @@ from modules.vehicle_ai.action import (
     ExecutionMonitor,
     VerificationResult,
 )
-from modules.vehicle_ai.safety import SafetySupervisor
+from modules.vehicle_ai.safety import SafetyDecision, SafetySupervisor
 from modules.vehicle_ai.skills import SkillExecutor, SkillRegistry
 from modules.vehicle_ai.skills.models import SkillRisk
 from modules.vehicle_ai.task.graph import TaskGraph
@@ -44,6 +44,8 @@ class TaskGraphExecutor:
         confirmation_stage: Callable[[str, dict[str, Any], str], None] | None = None,
         confirmation_grant: Callable[[str, dict[str, Any], str], object | None]
         | None = None,
+        arbitrator=None,
+        mission_id: str | None = None,
     ) -> None:
         self.skills = skills
         self.skill_executor = skill_executor
@@ -53,6 +55,8 @@ class TaskGraphExecutor:
         self.world_store = world_store
         self.confirmation_stage = confirmation_stage
         self.confirmation_grant = confirmation_grant
+        self.arbitrator = arbitrator
+        self.mission_id = mission_id
 
     def run(
         self,
@@ -121,15 +125,28 @@ class TaskGraphExecutor:
                     now_ms=current_time,
                 )
                 step.action_id = action.action_id
-            decision = self.safety.evaluate(
-                skill,
-                step.parameters,
-                state,
-                action_id=action.action_id if action is not None else None,
-                confirmation=confirmations.get(step.step_id, False),
-                confirmed_world_version=confirmed_world_versions.get(step.step_id),
-                now_ms=current_time,
-            )
+            if (
+                self.arbitrator is not None
+                and self.mission_id is not None
+                and not self.arbitrator.can_execute(self.mission_id)
+            ):
+                decision = SafetyDecision(
+                    False,
+                    "MISSION_BLOCKED",
+                    "当前 Mission 被更高优先级任务阻塞。",
+                    False,
+                    False,
+                )
+            else:
+                decision = self.safety.evaluate(
+                    skill,
+                    step.parameters,
+                    state,
+                    action_id=action.action_id if action is not None else None,
+                    confirmation=confirmations.get(step.step_id, False),
+                    confirmed_world_version=confirmed_world_versions.get(step.step_id),
+                    now_ms=current_time,
+                )
             decisions.append(
                 {
                     "step_id": step.step_id,
