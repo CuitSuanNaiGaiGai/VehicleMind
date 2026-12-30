@@ -220,6 +220,7 @@ class VehicleMindRuntime(RuntimeWorldMethods):
             execution_monitor=self.execution_monitor,
             mission_manager=self.mission_manager,
         )
+        self.agent.comfort_mission_executor = self.execute_comfort_mission
         self.agent.preference_manager = self.preference_manager
         recommendation = AgentPolicy.from_yaml().recommendation
         if not enable_event_recommendations:
@@ -411,7 +412,6 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         if future is not None:
             future.result(timeout=timeout_seconds)
 
-    # ========================================================
     # Context-change processing
     # ========================================================
 

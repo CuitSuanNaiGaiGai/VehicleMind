@@ -12,6 +12,7 @@ let connected = false;
 let seenEvent = 0;
 let evidenceFrame = null;
 let realTranscript = null;
+let activeScenario = null;
 const speechInput = new SpeechInput({button: byId("microphone"), status: byId("speech-status"),
   textarea: byId("request"), getToken: () => token,
   onTranscript: text => { realTranscript = text; }, onError: showError,
@@ -36,6 +37,46 @@ const cockpitUI = new CockpitUI({
 function showError(message) {
   byId("error").textContent = message || "";
   byId("error").hidden = !message;
+}
+
+function updateTaskOutcome(snapshot) {
+  const title = byId("task-outcome-title");
+  const detail = byId("task-outcome-detail");
+  const status = byId("task-outcome-status");
+  if (!title || !detail || !status || !snapshot) return;
+  const mission = snapshot.missions?.active;
+  const pending = snapshot.pending_action;
+  if (snapshot.last_error) {
+    title.textContent = "任务需要处理";
+    detail.textContent = snapshot.last_error;
+    status.textContent = "需要处理";
+    status.classList.add("warning");
+  } else if (pending) {
+    title.textContent = "等待你的确认";
+    detail.textContent = pending.display_text || "敏感动作已准备好，请确认是否执行。";
+    status.textContent = "等待确认";
+    status.classList.add("warning");
+  } else if (mission) {
+    title.textContent = mission.goal || "当前 Mission";
+    detail.textContent = `${mission.status} · 任务仍由 Agent 持续管理。`;
+    status.textContent = mission.status;
+    status.classList.toggle("warning", ["BLOCKED", "WAITING_USER", "FAILED"].includes(mission.status));
+  } else if (snapshot.busy) {
+    title.textContent = "Agent 正在处理任务";
+    detail.textContent = "正在读取状态、执行动作或等待下一步结果。";
+    status.textContent = "处理中";
+    status.classList.remove("warning");
+  } else if (activeScenario) {
+    title.textContent = activeScenario.title;
+    detail.textContent = `场景已准备：${activeScenario.result}`;
+    status.textContent = "已准备";
+    status.classList.remove("warning");
+  } else {
+    title.textContent = "等待选择任务";
+    detail.textContent = "选择一个场景后，这里会显示当前任务的处理结果。";
+    status.textContent = "未开始";
+    status.classList.remove("warning");
+  }
 }
 
 async function api(path, payload) {
@@ -76,7 +117,7 @@ function hydrateConversation(snapshot) {
   if (!byId("conversation").children.length) {
     const empty = document.createElement("p");
     empty.className = "empty-chat";
-    empty.textContent = "输入请求或点击示例，观察 Agent 的真实节点流转。";
+    empty.textContent = "选择一个场景，或直接描述你想完成的座舱任务。";
     byId("conversation").append(empty);
   }
   byId("conversation").scrollTop = byId("conversation").scrollHeight;
@@ -93,6 +134,7 @@ function updateControls() {
   const expired = pending && Date.now() / 1000 >= pending.expires_at;
   byId("confirm").disabled = busy || !pending || expired || !connected;
   byId("reject").disabled = busy || !pending || expired || !connected;
+  document.querySelectorAll(".scenario-card").forEach(button => { button.disabled = busy || !connected; });
   if (pending) {
     const seconds = Math.max(0, Math.ceil(pending.expires_at - Date.now() / 1000));
     byId("expiry").textContent = seconds ? `${seconds} 秒后过期` : "已过期，请重新请求";
@@ -123,6 +165,7 @@ function render(next) {
   }
   byId("recover").hidden = !view.next.length || waiting;
   renderMissions(view.missions);
+  updateTaskOutcome(view);
   if (view.last_error) showError(view.last_error);
   diagram.updateRoute(state.graph_trace);
   updateControls();
@@ -243,6 +286,11 @@ function connect(data) {
   byId("speech-status").textContent = "";
   realTranscript = null;
   if (view?.stream_id !== data.stream_id) {
+    activeScenario = null;
+    scenarioCards?.forEach(card => {
+      card.classList.remove("selected");
+      card.setAttribute("aria-pressed", "false");
+    });
     cockpitUI.catalogKey = null;
     cockpitUI.lastCockpit = null;
   }
@@ -310,6 +358,51 @@ async function submit(kind, payload) {
   finally { localSubmitting = false; updateControls(); }
 }
 
+const scenarioCards = [...document.querySelectorAll(".scenario-card")];
+
+function selectScenario(card) {
+  scenarioCards.forEach(item => {
+    const active = item === card;
+    item.classList.toggle("selected", active);
+    item.setAttribute("aria-pressed", String(active));
+  });
+  const states = [...card.querySelectorAll(".scenario-meta span")];
+  byId("task-guide-title").textContent = card.querySelector("strong").textContent;
+  byId("task-guide-start").textContent = `开始状态：${states[0].textContent.replace("开始", "").trim()}`;
+  byId("task-guide-result").textContent = `预期结果：${states[1].textContent.replace("预期", "").trim()}`;
+  activeScenario = {
+    title: card.querySelector("strong").textContent,
+    result: states[1].textContent.replace("预期", "").trim(),
+  };
+  updateTaskOutcome(view);
+  byId("request").value = card.dataset.example;
+  byId("request").focus();
+}
+
+async function prepareScenario(card) {
+  if (localSubmitting || view?.busy || !connected) return;
+  selectScenario(card);
+  const payloads = {
+    fatigue: {action: "fatigue"},
+    driving: {action: "driving", enabled: true},
+    navigation_fault: {action: "fault", tool: "start_navigation", mode: "TIMEOUT_BEFORE"},
+  };
+  const payload = payloads[card.dataset.simAction];
+  if (!payload) return;
+  localSubmitting = true;
+  updateControls();
+  try {
+    showError(null);
+    render(await api("/api/simulation", payload));
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    localSubmitting = false;
+    updateControls();
+  }
+}
+
+scenarioCards.forEach(card => card.addEventListener("click", () => prepareScenario(card)));
 byId("chat-form").addEventListener("submit", async event => {
   event.preventDefault();
   const text = byId("request").value.trim();

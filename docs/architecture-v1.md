@@ -167,19 +167,8 @@ Mission 是跨轮次的任务容器，保存 mission_id、mission_type、goal、
 
 Mission 不直接调用工具。接受后的任务仍然要经过 TaskGraph、SkillRegistry、SafetySupervisor、ActionLifecycle 和 ExecutionMonitor。
 
-## UserPreference
+## Deterministic Fault Injection
 
-UserPreference 使用与 Mission 和 ActionLifecycle 相同的 SQLite checkpoint 文件。解析到的偏好先写入待确认候选表，只有相同 conversation_id 下收到明确确认后，才写入偏好表。
+`FaultInjector` 接受 seed、目标、故障模式、次数和可选步骤。`SimulatedCockpit` 复用这一注入器，并把 `fault_injected` 与 `fault_triggered` 写入 `SimulationTimeline`。同一 seed 和注入计划可以重放相同的故障序列。
 
-```text
-用户表达偏好
-    -> PreferenceProposal
-    -> 等待明确确认
-    -> PreferenceStore(SQLite)
-    -> candidate(key, default)
-    -> Task/Mission 参数候选
-```
-
-当前支持常用温度、常用风量、空调开关、媒体来源和主动建议开关。每条记录保留 source、updated_at_ms、expires_at_ms 和 conversation_id。覆盖同一 key 的不同确认值时保留 PreferenceConflict。过期偏好不会返回给候选参数查询，删除操作会移除候选。
-
-偏好不会直接调用工具，也不会改变 SafetySupervisor 的判断。它只能为上层任务提供候选参数，最终参数仍需经过 TaskGraph、SkillRegistry、SafetySupervisor 和现有确认机制。当前温度偏好还没有绑定到未合并的 ComfortMission 分支，后续在该 PR 合并后接入其目标温度候选选择。
+当前故障模式包括 `TIMEOUT_BEFORE`、`TIMEOUT_AFTER` 和 `DEVICE_UNAVAILABLE`。故障只影响本地模拟执行器，不能被描述为真实网络或真实车机故障。动态世界状态仍由 `DynamicWorld` 保存车辆速度、驾驶员风险、道路实体和仿真时间。

@@ -1,0 +1,33 @@
+protocol_version: 1.0
+mission_type: ComfortMission
+scenarios:
+  - scenario_id: C01
+    seed: 101
+    kind: high_temperature_proposal
+  - scenario_id: C02
+    seed: 102
+    kind: low_temperature_proposal
+  - scenario_id: C03
+    seed: 103
+    kind: explicit_temperature_request
+  - scenario_id: C04
+    seed: 104
+    kind: preference_candidate
+  - scenario_id: C05
+    seed: 105
+    kind: duplicate_mission
+  - scenario_id: C06
+    seed: 106
+    kind: complete_and_verify
+  - scenario_id: C07
+    seed: 107
+    kind: readonly_query_retry
+  - scenario_id: C08
+    seed: 108
+    kind: write_timeout_retry
+  - scenario_id: C09
+    seed: 109
+    kind: bounded_failure_safe_stop
+  - scenario_id: C10
+    seed: 110
+    kind: verification_mismatch
