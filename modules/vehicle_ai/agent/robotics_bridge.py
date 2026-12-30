@@ -268,7 +268,16 @@ class RoboticsAgentMethods:
         if result.data.get("outcome_unknown"):
             reconcile(cast("VehicleAgent", self), pending.tool_name, result)
         if self.mission_manager is not None:
-            self.mission_manager.on_action_result(result, action_id=lifecycle_action_id)
+            updated_mission = self.mission_manager.on_action_result(
+                result, action_id=lifecycle_action_id
+            )
+            if updated_mission is not None:
+                updated_mission.metadata["execution_evidence"] = {
+                    "actions": run.actions[-20:],
+                    "safety_decisions": run.safety_decisions[-20:],
+                    "last_result": result.to_dict(),
+                }
+                self.mission_manager.store.save(updated_mission)
         self._robotics_pending_actions.pop(action_id, None)
         next_pending = self.pending_actions.get()
         if next_pending is not None:

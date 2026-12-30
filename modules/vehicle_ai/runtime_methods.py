@@ -261,6 +261,14 @@ class RuntimeWorldMethods:
             task.status = TaskStatus.PLANNED
             result = executor.run(task, user_intent=mission.goal)
         updated = self.mission_manager.update_task(mission.mission_id, result.task)
+        updated.metadata["execution_evidence"] = {
+            "actions": result.actions[-20:],
+            "safety_decisions": result.safety_decisions[-20:],
+            "last_result": (
+                result.last_result.to_dict() if result.last_result is not None else None
+            ),
+        }
+        self.mission_manager.store.save(updated)
         updated.metadata["last_result"] = (
             result.last_result.to_dict() if result.last_result is not None else None
         )

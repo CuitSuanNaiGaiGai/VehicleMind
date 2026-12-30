@@ -178,16 +178,27 @@ function renderMissions(missions) {
   const status = byId("mission-status");
   const summary = byId("mission-summary");
   const timeline = byId("mission-timeline");
-  if (!status || !summary || !timeline) return;
+  const evidence = byId("mission-evidence");
+  if (!status || !summary || !timeline || !evidence) return;
   if (!active) {
     status.textContent = "暂无活动任务";
     summary.textContent = "触发疲劳或安全事件后，Mission 会出现在这里。";
     timeline.textContent = "";
+    evidence.textContent = JSON.stringify({world_state: view.world_state, action_lifecycle: view.action_lifecycle}, null, 2);
     return;
   }
   status.textContent = active.status;
-  summary.textContent = `${active.goal} · ${active.mission_id}`;
+  const executionEvidence = active.metadata?.execution_evidence || {};
+  const replans = (missions.timeline || []).filter(item => item.event_type.includes("replan")).length;
+  summary.textContent = `${active.goal} · ${active.mission_id} · 步骤 ${active.current_step_id || "未开始"} · 重规划 ${replans} 次${active.reason ? ` · ${active.reason}` : ""}`;
   timeline.textContent = JSON.stringify(missions.timeline || [], null, 2);
+  evidence.textContent = JSON.stringify({
+    world_state: view.world_state,
+    action_lifecycle: view.action_lifecycle,
+    safety_decisions: executionEvidence.safety_decisions || [],
+    task_graph: active.metadata?.task_graph || null,
+    failure_reason: active.reason || null,
+  }, null, 2);
 }
 
 function scheduleEvidence() {

@@ -126,6 +126,11 @@ class WebSession:
                     "active_node": self.active_node,
                     "last_error": self.last_error,
                     "missions": self.runtime.mission_manager.view(),
+                    "world_state": self.runtime.world_state_store.prompt_payload(),
+                    "action_lifecycle": [
+                        item.to_dict()
+                        for item in self.runtime.action_lifecycle.records()[-20:]
+                    ],
                     "next": self.next_nodes,
                     "pending_action": pending,
                     "conversation": [
