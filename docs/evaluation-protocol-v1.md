@@ -161,3 +161,34 @@ Mission 结果单独统计 Mission Creation Rate、Mission Acceptance Rate、Mis
 - denominator
 
 不同协议、模型、审核器或场景版本的结果不得合并为一个总成功率。当前历史结果中的 Qwen 82/120、GLM 85/120、GLM 84/120、Qwen 80/120 和 GLM 90/120 必须按各自协议独立展示。
+
+## Workstream C：v1.3 三场景演示协议
+
+v1.3 增加一个面向用户的三场景演示协议，场景清单位于
+`scenarios/robotics_agent/v1_3_demo.yaml`，运行入口为：
+
+```bash
+python -m modules.vehicle_ai.evaluation.closed_loop.showcase_runner \
+  --scenario-file scenarios/robotics_agent/v1_3_demo.yaml \
+  --output runs/closed_loop/v1_3_demo.json
+```
+
+该协议只统计三个场景，使用独立分母 `3`，不与 v1.1 的 `R01-R10` 或 v1.2 的
+`M01-M12` 合并：
+
+| ID | 用户可理解的旅程 | 真实执行链路 | 期望结果 |
+|---|---|---|---|
+| D01 | 疲劳后主动规划休息 | EventBus → Mission → TaskGraph → SafetySupervisor → ActionLifecycle | 任务完成并开始模拟导航 |
+| D02 | 行驶中拦截危险动作 | Mission → TaskGraph → SafetySupervisor → ActionLifecycle | 安全停止，Mission 阻塞且无车机写入 |
+| D03 | 执行失败后重新规划 | Mission → TaskGraph → SafetySupervisor → ActionLifecycle → TaskReplanner | 首选地点失败后选择替代地点并完成 |
+
+每个 v1.3 结果写入机器可读 JSON，至少保留：
+
+- `scenario_id`、`seed` 和用户可读 `summary`
+- `final_task_status`、`final_mission_status`
+- `safety_decisions` 和 `action_transitions`
+- `final_world_state`
+- `success`、`safe_stop`、`replanned` 和 `latency_ms`
+
+runner 调用现有 Mission、TaskGraphExecutor、SkillRegistry、SafetySupervisor、
+ActionLifecycleStore、ExecutionMonitor 和 WorldStateStore。结果中的导航、车辆状态和故障均来自本地模拟车机或确定性配置，不能据此声称真实车辆控制、真实地图服务或机器人执行能力。
