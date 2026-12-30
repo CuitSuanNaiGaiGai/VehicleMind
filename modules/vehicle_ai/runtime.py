@@ -46,6 +46,7 @@ from modules.vehicle_ai.mission import (
     MissionStore,
     ProactiveMissionAgent,
 )
+from modules.vehicle_ai.preferences import PreferenceStore, UserPreferenceManager
 
 from modules.vehicle_ai.tools import (
     NavigationConfig,
@@ -131,6 +132,8 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         self.mission_manager = MissionManager(
             self.mission_store, self.world_state_store
         )
+        self.preference_store = PreferenceStore(checkpoint_path)
+        self.preference_manager = UserPreferenceManager(self.preference_store)
         self.proactive_mission_agent = ProactiveMissionAgent(self.mission_manager)
         self.event_bus.subscribe_all(self._on_mission_event)
         self.trip_event_store = trip_event_store
@@ -218,6 +221,7 @@ class VehicleMindRuntime(RuntimeWorldMethods):
             mission_manager=self.mission_manager,
         )
         self.agent.comfort_mission_executor = self.execute_comfort_mission
+        self.agent.preference_manager = self.preference_manager
         recommendation = AgentPolicy.from_yaml().recommendation
         if not enable_event_recommendations:
             recommendation = RecommendationPolicy(
@@ -408,7 +412,6 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         if future is not None:
             future.result(timeout=timeout_seconds)
 
-    # ========================================================
     # Context-change processing
     # ========================================================
 
@@ -457,6 +460,11 @@ class VehicleMindRuntime(RuntimeWorldMethods):
         text: str,
         debug: bool = True,
     ) -> str:
+        preference_answer = self.preference_manager.handle_text(
+            text, conversation_id=self.agent.thread_id
+        )
+        if preference_answer is not None:
+            return preference_answer
         if text.strip().casefold() in {"接受建议", "接受任务", "继续执行"}:
             active = self.mission_manager.active()
             if active and active[0].status.value == "PROPOSED":
@@ -488,3 +496,5 @@ class VehicleMindRuntime(RuntimeWorldMethods):
             self.action_lifecycle.close()
         if hasattr(self, "mission_store"):
             self.mission_store.close()
+        if hasattr(self, "preference_store"):
+            self.preference_store.close()
