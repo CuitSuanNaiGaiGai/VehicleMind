@@ -12,67 +12,13 @@ from modules.vehicle_ai.mission.models import (
 )
 from modules.vehicle_ai.mission.policies import MissionProposal
 from modules.vehicle_ai.mission.store import MissionStore
+from modules.vehicle_ai.mission.transitions import MISSION_TRANSITIONS
 from modules.vehicle_ai.task import TaskPlanner
 from modules.vehicle_ai.world.store import WorldStateStore
 
 
 class MissionManager:
     """Mission 生命周期、持久化和用户命令入口。"""
-
-    _TRANSITIONS: dict[MissionStatus, set[MissionStatus]] = {
-        MissionStatus.CREATED: {MissionStatus.PROPOSED, MissionStatus.CANCELLED},
-        MissionStatus.PROPOSED: {
-            MissionStatus.ACCEPTED,
-            MissionStatus.CANCELLED,
-            MissionStatus.EXPIRED,
-        },
-        MissionStatus.ACCEPTED: {
-            MissionStatus.RUNNING,
-            MissionStatus.PAUSED,
-            MissionStatus.CANCELLED,
-        },
-        MissionStatus.RUNNING: {
-            MissionStatus.PAUSED,
-            MissionStatus.BLOCKED,
-            MissionStatus.WAITING_USER,
-            MissionStatus.RECOVERING,
-            MissionStatus.SUCCEEDED,
-            MissionStatus.FAILED,
-            MissionStatus.CANCELLED,
-            MissionStatus.EXPIRED,
-        },
-        MissionStatus.PAUSED: {
-            MissionStatus.RUNNING,
-            MissionStatus.WAITING_USER,
-            MissionStatus.CANCELLED,
-            MissionStatus.EXPIRED,
-        },
-        MissionStatus.BLOCKED: {
-            MissionStatus.RUNNING,
-            MissionStatus.WAITING_USER,
-            MissionStatus.FAILED,
-            MissionStatus.CANCELLED,
-        },
-        MissionStatus.WAITING_USER: {
-            MissionStatus.WAITING_USER,
-            MissionStatus.RUNNING,
-            MissionStatus.RECOVERING,
-            MissionStatus.SUCCEEDED,
-            MissionStatus.FAILED,
-            MissionStatus.CANCELLED,
-        },
-        MissionStatus.RECOVERING: {
-            MissionStatus.RUNNING,
-            MissionStatus.WAITING_USER,
-            MissionStatus.SUCCEEDED,
-            MissionStatus.FAILED,
-            MissionStatus.CANCELLED,
-        },
-        MissionStatus.SUCCEEDED: set(),
-        MissionStatus.FAILED: set(),
-        MissionStatus.CANCELLED: set(),
-        MissionStatus.EXPIRED: set(),
-    }
 
     def __init__(self, store: MissionStore, world_store: WorldStateStore) -> None:
         self.store = store
@@ -198,7 +144,7 @@ class MissionManager:
             mission.updated_at_ms = int(time.time() * 1000)
             self.store.save(mission)
             return mission
-        if status not in self._TRANSITIONS[mission.status]:
+        if status not in MISSION_TRANSITIONS[mission.status]:
             raise ValueError(f"invalid mission transition {mission.status} -> {status}")
         if (
             status
