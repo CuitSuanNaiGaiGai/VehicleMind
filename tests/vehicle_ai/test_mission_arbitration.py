@@ -131,3 +131,42 @@ def test_completed_action_is_kept_when_mission_is_preempted() -> None:
     finally:
         lifecycle.close()
         store.close()
+
+
+def test_paused_high_priority_mission_does_not_block_new_mission() -> None:
+    store, manager = _manager()
+    try:
+        high = manager.create_proposal(
+            MissionProposal("SafetyMission", "安全处置", 100, "安全事件")
+        )
+        manager.accept(high.mission_id)
+        manager.pause(high.mission_id)
+        low = manager.create_proposal(
+            MissionProposal("ComfortMission", "调节温度", 50, "舒适任务")
+        )
+        accepted = manager.accept(low.mission_id)
+        assert accepted.status is MissionStatus.RUNNING
+    finally:
+        store.close()
+
+
+def test_arbitration_transitions_preserve_real_update_timestamps() -> None:
+    store, manager = _manager()
+    try:
+        low = manager.create_proposal(
+            MissionProposal("ComfortMission", "调节温度", 50, "舒适任务")
+        )
+        manager.accept(low.mission_id)
+        high = manager.create_proposal(
+            MissionProposal("SafetyMission", "安全处置", 100, "安全事件")
+        )
+        manager.accept(high.mission_id)
+        blocked = manager.get(low.mission_id)
+        assert blocked is not None
+        assert blocked.updated_at_ms > 0
+        manager.transition(high.mission_id, MissionStatus.SUCCEEDED, reason="DONE")
+        unblocked = manager.get(low.mission_id)
+        assert unblocked is not None
+        assert unblocked.updated_at_ms > 0
+    finally:
+        store.close()

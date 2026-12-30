@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from dataclasses import dataclass
 
 from modules.vehicle_ai.mission.models import (
@@ -31,7 +33,6 @@ EXECUTING_STATUSES = {
     MissionStatus.RUNNING,
     MissionStatus.RECOVERING,
     MissionStatus.WAITING_USER,
-    MissionStatus.PAUSED,
 }
 
 
@@ -116,7 +117,7 @@ class MissionArbitrator:
                 continue
             mission.status = MissionStatus.PAUSED
             mission.reason = "HIGHER_PRIORITY_MISSION_COMPLETED"
-            mission.updated_at_ms = self.world_store.current.updated_at_ms
+            mission.updated_at_ms = int(time.time() * 1000)
             self.store.save(mission)
             self._timeline(mission, "mission_unblocked")
             updated.append(mission)
@@ -139,7 +140,7 @@ class MissionArbitrator:
     def _block(self, mission: Mission, *, reason: str, blocker_id: str) -> None:
         mission.status = MissionStatus.BLOCKED
         mission.reason = reason
-        mission.updated_at_ms = self.world_store.current.updated_at_ms
+        mission.updated_at_ms = int(time.time() * 1000)
         mission.metadata["blocked_by_mission_id"] = blocker_id
         self.store.save(mission)
         self._timeline(
