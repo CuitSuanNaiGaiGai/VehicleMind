@@ -217,3 +217,36 @@ input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .examples .scenario-example{border-color:#637a55;color:var(--accent);background:#202c1f}
 @media(max-width:1150px){.core-scenarios{grid-template-columns:1fr}.scenario-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.scenario-cards{grid-template-columns:1fr}.intro-copy h1{font-size:25px}}
+
+/* 任务入口优先，内部状态作为辅助信息呈现。 */
+.scenario-card{appearance:none;text-align:left;width:100%;min-height:250px;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:15px;border:1px solid #3b513a;border-radius:10px;background:#1c2a1e;color:var(--foreground);font:inherit;transition:border-color .15s ease,background .15s ease,transform .15s ease}
+.scenario-card:hover:not(:disabled){background:#243525;border-color:#789c67;transform:translateY(-1px)}
+.scenario-card.selected{background:#263d2c;border-color:var(--accent);box-shadow:0 0 0 1px #789c67 inset}
+.scenario-card-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scenario-number{font:10px var(--mono);color:var(--accent)}
+.scenario-tag{padding:2px 7px;border:1px solid #4d6848;border-radius:999px;color:#bfd5b9;font-size:10px}
+.scenario-card strong{display:block;margin:13px 0 6px;font-size:14px;font-weight:600}
+.scenario-card p{color:var(--muted);font-size:12px;line-height:1.55;min-height:38px}
+.scenario-meta{display:grid;gap:7px;margin-top:auto;padding-top:13px;border-top:1px solid #354834;color:#c4d4c0;font-size:11px;line-height:1.4}
+.scenario-meta span{display:block}
+.scenario-meta b{display:block;color:var(--accent);font-size:10px;font-weight:500;letter-spacing:.4px}
+.scenario-cta{display:block;margin-top:13px;color:var(--accent);font-size:11px;font-weight:600}
+.task-guide{margin:0 12px 10px;padding:14px 15px;border:1px solid #354834;border-radius:10px;background:#1a241b}
+.task-guide strong{display:block;margin:4px 0 7px;font-size:14px;font-weight:600}
+.task-guide p{color:var(--muted);font-size:11px;line-height:1.55}
+.task-guide p+p{margin-top:3px;color:#c4d4c0}
+.examples{align-items:center}
+.examples-label{width:100%;color:var(--muted);font-size:11px}
+.task-outcome{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;padding:18px 20px;background:linear-gradient(120deg,#203321,#18231c)}
+.task-outcome h2{margin:5px 0 4px;font-size:18px;font-weight:550}
+.task-outcome p{color:var(--muted);font-size:12px}
+.task-outcome .status{flex-shrink:0}
+.view-tabs-label{margin-right:4px;color:var(--muted);font:10px var(--mono);letter-spacing:1px;text-transform:uppercase}
+.developer-section{margin-bottom:14px;border:1px solid var(--border);border-radius:10px;background:#121913}
+.developer-section summary{padding:11px 15px;color:#c1d0bc;font-size:12px;cursor:pointer;user-select:none}
+.developer-section[open] summary{border-bottom:1px solid var(--border);color:var(--accent)}
+.developer-section .domain-grid{padding:12px;margin:0}
+.simulation-details{border-radius:0;border-width:1px 0 0;margin:0;background:transparent}
+.simulation-details .fault-controls{padding:0 16px 12px}
+.simulation-details .cockpit-events{padding-bottom:14px}
+@media(max-width:700px){.task-outcome{align-items:flex-start;flex-direction:column}.scenario-card{min-height:0}.scenario-meta{margin-top:14px}}
