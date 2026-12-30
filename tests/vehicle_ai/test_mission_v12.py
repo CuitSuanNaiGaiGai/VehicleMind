@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from modules.vehicle_ai.events.events import EventPriority, EventType, VehicleEvent
 from modules.vehicle_ai.mission import (
     MissionManager,
@@ -113,5 +115,151 @@ def test_accepting_rest_mission_starts_task_graph_and_waits_for_confirmation() -
         result = runtime.agent.confirm_pending(pending.action_id)
         assert result.success is True
         assert runtime.mission_manager.get(mission_id).status.value == "SUCCEEDED"
+    finally:
+        runtime.close()
+
+
+def test_accepting_the_same_mission_twice_is_idempotent() -> None:
+    runtime = VehicleMindRuntime(
+        llm=ScriptedLLMClient((ScriptedResponse(content="unused"),)),
+        enable_event_recommendations=False,
+    )
+    try:
+        runtime._on_mission_event(high_risk_event())
+        mission_id = runtime.mission_manager.view()["active"]["mission_id"]
+        first = runtime.accept_mission(mission_id)
+        pending = runtime.agent.pending_actions.get()
+        assert pending is not None
+        history_size = len(runtime.tools.execution_history())
+        action_size = len(runtime.action_lifecycle.records())
+
+        second = runtime.accept_mission(mission_id)
+
+        assert first.status is MissionStatus.WAITING_USER
+        assert second.status is MissionStatus.WAITING_USER
+        assert runtime.agent.pending_actions.get().action_id == pending.action_id
+        assert len(runtime.tools.execution_history()) == history_size
+        assert len(runtime.action_lifecycle.records()) == action_size
+    finally:
+        runtime.close()
+
+
+@pytest.mark.parametrize(
+    "terminal_status",
+    [MissionStatus.CANCELLED, MissionStatus.FAILED, MissionStatus.SUCCEEDED],
+)
+def test_terminal_mission_cannot_execute_a_new_write(
+    terminal_status: MissionStatus,
+) -> None:
+    runtime = VehicleMindRuntime(
+        llm=ScriptedLLMClient((ScriptedResponse(content="unused"),)),
+        enable_event_recommendations=False,
+    )
+    try:
+        runtime._on_mission_event(high_risk_event())
+        mission_id = runtime.mission_manager.view()["active"]["mission_id"]
+        runtime.accept_mission(mission_id)
+        pending = runtime.agent.pending_actions.get()
+        assert pending is not None
+
+        runtime.mission_manager.transition(
+            mission_id, terminal_status, reason="TEST_TERMINAL"
+        )
+        before = len(
+            [
+                item
+                for item in runtime.tools.execution_history()
+                if item.name == "start_navigation"
+            ]
+        )
+        result = runtime.agent.confirm_pending(pending.action_id)
+        runtime.start_mission(runtime.mission_manager.get(mission_id))
+
+        after = len(
+            [
+                item
+                for item in runtime.tools.execution_history()
+                if item.name == "start_navigation"
+            ]
+        )
+        assert not result.success
+        assert after == before == 0
+        assert runtime.mission_manager.get(mission_id).status is terminal_status
+    finally:
+        runtime.close()
+
+
+def test_world_change_reissues_confirmation_before_navigation() -> None:
+    runtime = VehicleMindRuntime(
+        llm=ScriptedLLMClient((ScriptedResponse(content="unused"),)),
+        enable_event_recommendations=False,
+    )
+    try:
+        runtime._on_mission_event(high_risk_event())
+        mission_id = runtime.mission_manager.view()["active"]["mission_id"]
+        runtime.accept_mission(mission_id)
+        original = runtime.agent.pending_actions.get()
+        assert original is not None
+
+        runtime.update_vehicle(speed_kmh=1)
+        replacement = runtime.agent.pending_actions.get()
+        assert replacement is not None
+        assert replacement.action_id != original.action_id
+        assert (
+            runtime.mission_manager.get(mission_id).reason
+            == "WORLD_VERSION_CHANGED_RECONFIRM_REQUIRED"
+        )
+
+        stale_result = runtime.agent.confirm_pending(original.action_id)
+        assert not stale_result.success
+        assert stale_result.error == "INVALID_CONFIRMATION"
+        assert not any(
+            item.name == "start_navigation" and item.success
+            for item in runtime.tools.execution_history()
+        )
+
+        result = runtime.agent.confirm_pending(replacement.action_id)
+        assert result.success is True
+        assert runtime.mission_manager.get(mission_id).status is MissionStatus.SUCCEEDED
+        assert (
+            sum(
+                item.name == "start_navigation" and item.success
+                for item in runtime.tools.execution_history()
+            )
+            == 1
+        )
+    finally:
+        runtime.close()
+
+
+def test_expired_confirmation_is_reissued_before_navigation() -> None:
+    clock = [100.0]
+    runtime = VehicleMindRuntime(
+        llm=ScriptedLLMClient((ScriptedResponse(content="unused"),)),
+        enable_event_recommendations=False,
+        action_clock=lambda: clock[0],
+    )
+    try:
+        runtime._on_mission_event(high_risk_event())
+        mission_id = runtime.mission_manager.view()["active"]["mission_id"]
+        runtime.accept_mission(mission_id)
+        original = runtime.agent.pending_actions.get()
+        assert original is not None
+
+        clock[0] = original.created_at + original.expires_after_seconds + 1
+        assert runtime.agent.pending_actions.get() is None
+        resumed = runtime.mission_manager.handle_text("恢复当前任务")
+        replacement = runtime.agent.pending_actions.get()
+
+        assert "WAITING_USER" in resumed
+        assert replacement is not None
+        assert replacement.action_id != original.action_id
+        assert (
+            runtime.mission_manager.get(mission_id).reason
+            == "CONFIRMATION_EXPIRED_RECONFIRM_REQUIRED"
+        )
+        assert not runtime.agent.confirm_pending(original.action_id).success
+        assert runtime.agent.confirm_pending(replacement.action_id).success
+        assert runtime.mission_manager.get(mission_id).status is MissionStatus.SUCCEEDED
     finally:
         runtime.close()

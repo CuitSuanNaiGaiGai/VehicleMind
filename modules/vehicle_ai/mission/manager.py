@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 
+from collections.abc import Callable
 from typing import Any
 
 from modules.vehicle_ai.mission.models import (
@@ -18,9 +19,77 @@ from modules.vehicle_ai.world.store import WorldStateStore
 class MissionManager:
     """Mission 生命周期、持久化和用户命令入口。"""
 
+    _TRANSITIONS: dict[MissionStatus, set[MissionStatus]] = {
+        MissionStatus.CREATED: {MissionStatus.PROPOSED, MissionStatus.CANCELLED},
+        MissionStatus.PROPOSED: {
+            MissionStatus.ACCEPTED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        },
+        MissionStatus.ACCEPTED: {
+            MissionStatus.RUNNING,
+            MissionStatus.PAUSED,
+            MissionStatus.CANCELLED,
+        },
+        MissionStatus.RUNNING: {
+            MissionStatus.PAUSED,
+            MissionStatus.BLOCKED,
+            MissionStatus.WAITING_USER,
+            MissionStatus.RECOVERING,
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        },
+        MissionStatus.PAUSED: {
+            MissionStatus.RUNNING,
+            MissionStatus.WAITING_USER,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        },
+        MissionStatus.BLOCKED: {
+            MissionStatus.RUNNING,
+            MissionStatus.WAITING_USER,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+        },
+        MissionStatus.WAITING_USER: {
+            MissionStatus.WAITING_USER,
+            MissionStatus.RUNNING,
+            MissionStatus.RECOVERING,
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+        },
+        MissionStatus.RECOVERING: {
+            MissionStatus.RUNNING,
+            MissionStatus.WAITING_USER,
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+        },
+        MissionStatus.SUCCEEDED: set(),
+        MissionStatus.FAILED: set(),
+        MissionStatus.CANCELLED: set(),
+        MissionStatus.EXPIRED: set(),
+    }
+
     def __init__(self, store: MissionStore, world_store: WorldStateStore) -> None:
         self.store = store
         self.world_store = world_store
+        self._cancel_execution_hook: Callable[[Mission], None] | None = None
+        self._refresh_confirmation_hook: Callable[[Mission], None] | None = None
+
+    def bind_execution_hooks(
+        self,
+        *,
+        cancel_execution: Callable[[Mission], None] | None = None,
+        refresh_confirmation: Callable[[Mission], None] | None = None,
+    ) -> None:
+        """绑定运行时动作钩子，避免 Mission 层直接依赖 Agent。"""
+
+        self._cancel_execution_hook = cancel_execution
+        self._refresh_confirmation_hook = refresh_confirmation
 
     def create_proposal(
         self,
@@ -77,6 +146,27 @@ class MissionManager:
         mission = self.store.get(mission_id)
         if mission is None:
             raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status is status:
+            if reason is not None:
+                mission.reason = reason
+            if user_intervention_required is not None:
+                mission.user_intervention_required = user_intervention_required
+            mission.updated_at_ms = int(time.time() * 1000)
+            self.store.save(mission)
+            return mission
+        if status not in self._TRANSITIONS[mission.status]:
+            raise ValueError(f"invalid mission transition {mission.status} -> {status}")
+        if (
+            status
+            in {
+                MissionStatus.SUCCEEDED,
+                MissionStatus.FAILED,
+                MissionStatus.CANCELLED,
+                MissionStatus.EXPIRED,
+            }
+            and self._cancel_execution_hook is not None
+        ):
+            self._cancel_execution_hook(mission)
         mission.status = status
         mission.updated_at_ms = int(time.time() * 1000)
         mission.reason = reason
@@ -91,6 +181,11 @@ class MissionManager:
         return mission
 
     def accept(self, mission_id: str) -> Mission:
+        mission = self.store.get(mission_id)
+        if mission is None:
+            raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status is not MissionStatus.PROPOSED:
+            return mission
         mission = self.transition(
             mission_id, MissionStatus.ACCEPTED, reason="USER_ACCEPTED"
         )
@@ -99,9 +194,44 @@ class MissionManager:
         )
 
     def pause(self, mission_id: str) -> Mission:
+        mission = self.store.get(mission_id)
+        if mission is None:
+            raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status in {
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        }:
+            return mission
         return self.transition(mission_id, MissionStatus.PAUSED, reason="USER_PAUSED")
 
     def resume(self, mission_id: str) -> Mission:
+        mission = self.store.get(mission_id)
+        if mission is None:
+            raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status in {
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        }:
+            return mission
+        if mission.status is MissionStatus.WAITING_USER:
+            if self._refresh_confirmation_hook is not None:
+                self._refresh_confirmation_hook(mission)
+            refreshed = self.store.get(mission_id)
+            confirmation_reason = (
+                refreshed.reason
+                if refreshed is not None and refreshed.reason is not None
+                else "CONFIRMATION_REQUIRED"
+            )
+            return self.transition(
+                mission_id,
+                MissionStatus.WAITING_USER,
+                reason=confirmation_reason,
+                user_intervention_required=True,
+            )
         if self.world_store.current.stale_sources:
             return self.transition(
                 mission_id,
@@ -112,6 +242,16 @@ class MissionManager:
         return self.transition(mission_id, MissionStatus.RUNNING, reason="USER_RESUMED")
 
     def cancel(self, mission_id: str) -> Mission:
+        mission = self.store.get(mission_id)
+        if mission is None:
+            raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status in {
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        }:
+            return mission
         return self.transition(
             mission_id, MissionStatus.CANCELLED, reason="USER_CANCELLED"
         )
@@ -122,6 +262,13 @@ class MissionManager:
         mission = self.store.get(mission_id)
         if mission is None:
             raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status in {
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        }:
+            return mission
         mission.task_id = task.task_id
         mission.current_step_id = task.current_step
         mission.updated_at_ms = int(time.time() * 1000)
@@ -135,24 +282,65 @@ class MissionManager:
         )
         return mission
 
+    def update_confirmation_action(
+        self,
+        mission_id: str,
+        action_id: str,
+        *,
+        reason: str = "CONFIRMATION_REQUIRED",
+    ) -> Mission:
+        """更新等待确认步骤的动作绑定，保留 Mission 任务进度。"""
+
+        mission = self.store.get(mission_id)
+        if mission is None:
+            raise KeyError(f"unknown mission: {mission_id}")
+        if mission.status in {
+            MissionStatus.SUCCEEDED,
+            MissionStatus.FAILED,
+            MissionStatus.CANCELLED,
+            MissionStatus.EXPIRED,
+        }:
+            return mission
+        graph = mission.metadata.get("task_graph", {})
+        for step in graph.get("steps", []):
+            if step.get("status") == "AWAITING_CONFIRMATION":
+                step["action_id"] = action_id
+                break
+        mission.metadata["task_graph"] = graph
+        mission.reason = reason
+        mission.user_intervention_required = True
+        mission.updated_at_ms = int(time.time() * 1000)
+        self.store.save(mission)
+        self.timeline(
+            mission,
+            "confirmation_reissued",
+            action_id=action_id,
+            step_id=mission.current_step_id,
+            payload={"reason": reason},
+        )
+        return mission
+
     def on_action_result(
         self, result, *, action_id: str | None = None
     ) -> Mission | None:
         """根据动作结果推进当前 Mission。"""
 
+        candidates = [
+            item
+            for item in self.active()
+            if item.status
+            in {
+                MissionStatus.RUNNING,
+                MissionStatus.WAITING_USER,
+                MissionStatus.RECOVERING,
+            }
+        ]
         mission = next(
-            (
-                item
-                for item in self.active()
-                if item.status
-                in {
-                    MissionStatus.RUNNING,
-                    MissionStatus.WAITING_USER,
-                    MissionStatus.RECOVERING,
-                }
-            ),
+            (item for item in candidates if self._action_belongs_to(item, action_id)),
             None,
         )
+        if mission is None and action_id is None and len(candidates) == 1:
+            mission = candidates[0]
         if mission is None:
             return None
         if result.success:
@@ -180,6 +368,20 @@ class MissionManager:
                 payload=result.to_dict(),
             )
             return updated
+        if result.error in {"TASK_NO_RESULT", "CONFIRMATION_REQUIRED"}:
+            updated = self.transition(
+                mission.mission_id,
+                MissionStatus.WAITING_USER,
+                reason="CONFIRMATION_REQUIRED",
+                user_intervention_required=True,
+            )
+            self.timeline(
+                updated,
+                "confirmation_required",
+                action_id=action_id,
+                payload=result.to_dict(),
+            )
+            return updated
         if result.error == "POI_UNAVAILABLE":
             updated = self.transition(
                 mission.mission_id, MissionStatus.RECOVERING, reason="REPLANNING"
@@ -201,6 +403,15 @@ class MissionManager:
             updated, "action_failed", action_id=action_id, payload=result.to_dict()
         )
         return updated
+
+    @staticmethod
+    def _action_belongs_to(mission: Mission, action_id: str | None) -> bool:
+        if action_id is None:
+            return False
+        graph = mission.metadata.get("task_graph", {})
+        return any(
+            step.get("action_id") == action_id for step in graph.get("steps", [])
+        )
 
     def timeline(
         self,
