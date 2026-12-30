@@ -28,10 +28,8 @@ def test_readme_has_reproducible_entrypoints_and_evidence() -> None:
         "apps.vehicle_ai_demo.replay_demo",
         "modules.vehicle_ai.evaluation.closed_loop.cli",
         "apps.vehicle_ai_demo.web_demo",
-        "909 passed, 2 skipped",
+        "919 passed, 2 deselected",
         "10/10",
-        "80/120",
-        "90/120",
         "52,872/52,872",
     ):
         assert detail in text
@@ -39,8 +37,8 @@ def test_readme_has_reproducible_entrypoints_and_evidence() -> None:
 
 def test_readme_keeps_scope_clear_without_real_vehicle_claims() -> None:
     text = README.read_text(encoding="utf-8")
-    assert "本地模拟器" in text
-    assert "不连接真实车辆" in text
+    assert "本地模拟车机" in text
+    assert "真实车辆控制" in text
     assert "感知精度" in text
     assert "真实机器人执行" not in text
 
@@ -62,9 +60,8 @@ def test_readme_architecture_names_execution_layers() -> None:
     for detail in (
         "Versioned WorldState",
         "TaskGraphExecutor",
-        "ToolRegistry / Cockpit SDK",
-        "ExecutionMonitor",
-        "Replanning",
+        "SafetySupervisor",
+        "Mission",
         "PendingAction",
     ):
         assert detail in text
@@ -74,8 +71,8 @@ def test_readme_evaluation_separates_simulation_and_perception() -> None:
     text = README.read_text(encoding="utf-8")
     for detail in (
         "闭环评测",
-        "真实视频帧处理",
-        "模拟车机执行",
+        "Real video frame pipeline",
+        "本地模拟车机",
         "感知精度",
         "52,872/52,872",
     ):

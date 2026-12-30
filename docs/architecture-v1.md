@@ -141,3 +141,34 @@ LLM 只能提出技能调用。Skill Registry、Safety Supervisor 和 Action Exe
 ## 当前阶段不引入的框架
 
 v1 保持 Python、LangGraph、SQLite、现有感知服务、Cockpit SDK 和回放评测。ROS 2、VLA、CARLA 和行为树留到真实硬件、复杂多进程通信、三维真值或任务分支复杂度确实需要时再评估。
+
+## Mission-Centric v1.2
+
+v1.2 在闭环执行器之上增加持久化 Mission 层。
+
+```text
+EventBus
+    -> MissionEventPolicy
+    -> ProactiveMissionAgent
+    -> MissionManager
+    -> MissionStore(SQLite)
+    -> TaskGraph
+```
+
+Mission 是跨轮次的任务容器，保存 mission_id、mission_type、goal、status、priority、task_id、trigger_event_id、recovery_budget、user_intervention_required 和 metadata。每次状态变化都写入 MissionTimeline。
+
+当前主动策略包括：
+
+- `HIGH_RISK_DETECTED` 创建 `RestStopMission` 提案
+- 相同类型的活动 Mission 去重
+- 用户接受后进入 RUNNING
+- 用户可以暂停、恢复、取消和查看当前任务
+- 恢复前重新检查 WorldState stale_sources
+
+Mission 不直接调用工具。接受后的任务仍然要经过 TaskGraph、SkillRegistry、SafetySupervisor、ActionLifecycle 和 ExecutionMonitor。
+
+## Deterministic Fault Injection
+
+`FaultInjector` 接受 seed、目标、故障模式、次数和可选步骤。`SimulatedCockpit` 复用这一注入器，并把 `fault_injected` 与 `fault_triggered` 写入 `SimulationTimeline`。同一 seed 和注入计划可以重放相同的故障序列。
+
+当前故障模式包括 `TIMEOUT_BEFORE`、`TIMEOUT_AFTER` 和 `DEVICE_UNAVAILABLE`。故障只影响本地模拟执行器，不能被描述为真实网络或真实车机故障。动态世界状态仍由 `DynamicWorld` 保存车辆速度、驾驶员风险、道路实体和仿真时间。

@@ -125,7 +125,27 @@ Recovery Success Rate
 
 感知精度必须使用对齐的人工或官方标签单独评测。无标签的 52,872 帧处理结果不能进入 Precision、Recall、F1 或整体感知成功率的分子分母。
 
+## Mission v1.2 评测
+
+Mission 评测使用 `modules.vehicle_ai.evaluation.closed_loop.mission_runner` 和 `scenarios/robotics_agent/v1_2.yaml`。当前包含 12 个确定性场景，覆盖：
+
+- 疲劳事件创建主动建议
+- 用户接受、拒绝、暂停、恢复和取消
+- Mission SQLite 持久化
+- WorldState 变化后的恢复阻塞
+- 导航失败重规划
+- outcome_unknown
+- 行驶中安全拦截
+- 重复事件去重
+- 跨轮次任务继续
+
+Mission 结果单独统计 Mission Creation Rate、Mission Acceptance Rate、Mission Success Rate、Mission Cancellation Rate、Mission Recovery Rate、Replanning Success Rate、Safety Interception Rate、Duplicate Mission Count 和 User Intervention Rate。它们与普通 Agent 对话和 v1.1 闭环结果使用独立分母。
+
 ## LLM 评测边界
+
+## Deterministic Fault Injection 评测
+
+故障注入测试记录 seed、目标、模式、次数和触发时间线。相同 seed 的计划必须生成相同故障序列，`TIMEOUT_AFTER` 仍保持 outcome_unknown 语义，不能自动重放未知结果写入。
 
 在线 LLM 评测必须记录：
 
@@ -141,3 +161,34 @@ Recovery Success Rate
 - denominator
 
 不同协议、模型、审核器或场景版本的结果不得合并为一个总成功率。当前历史结果中的 Qwen 82/120、GLM 85/120、GLM 84/120、Qwen 80/120 和 GLM 90/120 必须按各自协议独立展示。
+
+## Workstream C：v1.3 三场景演示协议
+
+v1.3 增加一个面向用户的三场景演示协议，场景清单位于
+`scenarios/robotics_agent/v1_3_demo.yaml`，运行入口为：
+
+```bash
+python -m modules.vehicle_ai.evaluation.closed_loop.showcase_runner \
+  --scenario-file scenarios/robotics_agent/v1_3_demo.yaml \
+  --output runs/closed_loop/v1_3_demo.json
+```
+
+该协议只统计三个场景，使用独立分母 `3`，不与 v1.1 的 `R01-R10` 或 v1.2 的
+`M01-M12` 合并：
+
+| ID | 用户可理解的旅程 | 真实执行链路 | 期望结果 |
+|---|---|---|---|
+| D01 | 疲劳后主动规划休息 | EventBus → Mission → TaskGraph → SafetySupervisor → ActionLifecycle | 任务完成并开始模拟导航 |
+| D02 | 行驶中拦截危险动作 | Mission → TaskGraph → SafetySupervisor → ActionLifecycle | 安全停止，Mission 阻塞且无车机写入 |
+| D03 | 执行失败后重新规划 | Mission → TaskGraph → SafetySupervisor → ActionLifecycle → TaskReplanner | 首选地点失败后选择替代地点并完成 |
+
+每个 v1.3 结果写入机器可读 JSON，至少保留：
+
+- `scenario_id`、`seed` 和用户可读 `summary`
+- `final_task_status`、`final_mission_status`
+- `safety_decisions` 和 `action_transitions`
+- `final_world_state`
+- `success`、`safe_stop`、`replanned` 和 `latency_ms`
+
+runner 调用现有 Mission、TaskGraphExecutor、SkillRegistry、SafetySupervisor、
+ActionLifecycleStore、ExecutionMonitor 和 WorldStateStore。结果中的导航、车辆状态和故障均来自本地模拟车机或确定性配置，不能据此声称真实车辆控制、真实地图服务或机器人执行能力。

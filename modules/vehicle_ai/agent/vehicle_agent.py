@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from typing import Any
 
 from modules.config.agent_dialogue import AgentDialogueConfig
 from modules.vehicle_ai.agent.action_state import (
@@ -84,6 +85,7 @@ class VehicleAgent(RoboticsAgentMethods):
         safety_supervisor: SafetySupervisor | None = None,
         skill_executor: SkillExecutor | None = None,
         execution_monitor: ExecutionMonitor | None = None,
+        mission_manager: Any | None = None,
     ):
         self.llm = llm
         self.cockpit_sdk = sdk
@@ -97,6 +99,7 @@ class VehicleAgent(RoboticsAgentMethods):
         self.safety_supervisor = safety_supervisor
         self.skill_executor = skill_executor
         self.execution_monitor = execution_monitor
+        self.mission_manager = mission_manager
         self._robotics_pending_actions: dict[str, str] = {}
         self.current_user_intent = ""
         self._turn_music_warning = ""

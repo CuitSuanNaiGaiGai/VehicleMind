@@ -29,6 +29,7 @@ class RoboticsAgentMethods:
     skill_registry: Any
     task: Any
     _robotics_pending_actions: dict[str, str]
+    mission_manager: Any | None
     skill_executor: SkillExecutor | None
     execution_monitor: ExecutionMonitor | None
 
@@ -259,6 +260,8 @@ class RoboticsAgentMethods:
             )
         if result.data.get("outcome_unknown"):
             reconcile(cast("VehicleAgent", self), pending.tool_name, result)
+        if self.mission_manager is not None:
+            self.mission_manager.on_action_result(result, action_id=lifecycle_action_id)
         self._robotics_pending_actions.pop(action_id, None)
         next_pending = self.pending_actions.get()
         if next_pending is not None:
