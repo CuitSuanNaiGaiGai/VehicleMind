@@ -9,9 +9,11 @@ from modules.vehicle_ai.action import (
     ActionLifecycleStore,
     ActionStatus,
     ExecutionMonitor,
+    VerificationResult,
 )
 from modules.vehicle_ai.safety import SafetySupervisor
 from modules.vehicle_ai.skills import SkillExecutor, SkillRegistry
+from modules.vehicle_ai.skills.models import SkillRisk
 from modules.vehicle_ai.task.graph import TaskGraph
 from modules.vehicle_ai.task.models import Task, TaskStatus, TaskStepStatus
 from modules.vehicle_ai.tools.base import ToolResult
@@ -99,12 +101,13 @@ class TaskGraphExecutor:
             step.status = TaskStepStatus.RUNNING
             skill = self.skills.get(step.skill_name)
             state = self.world_store.current
+            track_action = skill.risk_level is not SkillRisk.READ_ONLY
             action = (
                 self.lifecycle.get(step.action_id)
-                if step.action_id is not None
+                if track_action and step.action_id is not None
                 else None
             )
-            if action is None:
+            if track_action and action is None:
                 action = self.lifecycle.create(
                     skill_name=skill.name,
                     parameters=step.parameters,
@@ -122,7 +125,7 @@ class TaskGraphExecutor:
                 skill,
                 step.parameters,
                 state,
-                action_id=action.action_id,
+                action_id=action.action_id if action is not None else None,
                 confirmation=confirmations.get(step.step_id, False),
                 confirmed_world_version=confirmed_world_versions.get(step.step_id),
                 now_ms=current_time,
@@ -130,7 +133,7 @@ class TaskGraphExecutor:
             decisions.append(
                 {
                     "step_id": step.step_id,
-                    "action_id": action.action_id,
+                    "action_id": action.action_id if action is not None else None,
                     "allowed": decision.allowed,
                     "reason_code": decision.reason_code,
                     "safe_stop": decision.safe_stop,
@@ -142,11 +145,14 @@ class TaskGraphExecutor:
                         self.confirmation_stage(
                             skill.name, step.parameters, user_intent
                         )
-                    if action.status is ActionStatus.PLANNED:
+                    if action is not None and action.status is ActionStatus.PLANNED:
                         self.lifecycle.transition(
                             action.action_id, ActionStatus.PREPARED, now_ms=current_time
                         )
-                    if action.status is not ActionStatus.AWAITING_CONFIRMATION:
+                    if (
+                        action is not None
+                        and action.status is not ActionStatus.AWAITING_CONFIRMATION
+                    ):
                         self.lifecycle.transition(
                             action.action_id,
                             ActionStatus.AWAITING_CONFIRMATION,
@@ -156,16 +162,17 @@ class TaskGraphExecutor:
                     task.status = TaskStatus.AWAITING_CONFIRMATION
                     task.reason = decision.reason_code
                     break
-                if action.status is ActionStatus.PLANNED:
+                if action is not None and action.status is ActionStatus.PLANNED:
                     self.lifecycle.transition(
                         action.action_id, ActionStatus.PREPARED, now_ms=current_time
                     )
-                self.lifecycle.transition(
-                    action.action_id,
-                    ActionStatus.FAILED,
-                    result={"success": False, "error": decision.reason_code},
-                    now_ms=current_time,
-                )
+                if action is not None:
+                    self.lifecycle.transition(
+                        action.action_id,
+                        ActionStatus.FAILED,
+                        result={"success": False, "error": decision.reason_code},
+                        now_ms=current_time,
+                    )
                 step.status = TaskStepStatus.FAILED
                 step.failure_reason = decision.reason_code
                 task.status = (
@@ -174,7 +181,7 @@ class TaskGraphExecutor:
                 task.reason = decision.reason_code
                 break
 
-            if action.status is ActionStatus.PLANNED:
+            if action is not None and action.status is ActionStatus.PLANNED:
                 self.lifecycle.transition(
                     action.action_id, ActionStatus.PREPARED, now_ms=current_time
                 )
@@ -207,16 +214,42 @@ class TaskGraphExecutor:
                 ),
             )
             last_result = result
-            assert action is not None
-            monitored = self.monitor.observe(
-                action.action_id, result, now_ms=current_time
-            )
-            actions.append(monitored.to_dict())
             if result.success:
                 self.world_store.apply_tool_result(result.to_dict(), at_ms=current_time)
+            verification = self._verify_step(step, result)
+            if action is not None:
+                monitored = self.monitor.observe(
+                    action.action_id,
+                    result,
+                    verification=verification,
+                    now_ms=current_time,
+                )
+                actions.append(monitored.to_dict())
+            else:
+                actions.append(
+                    {
+                        "skill_name": skill.name,
+                        "status": "SUCCEEDED" if result.success else "FAILED",
+                        "result": result.to_dict(),
+                    }
+                )
+            if result.success:
+                if verification is not None and not verification.verified:
+                    step.status = TaskStepStatus.FAILED
+                    step.failure_reason = "VERIFY_MISMATCH"
+                    task.status = TaskStatus.FAILED
+                    task.reason = "VERIFY_MISMATCH"
+                    break
                 step.status = TaskStepStatus.SUCCEEDED
             else:
-                if result.data.get("retryable") and step.retry_budget > 0:
+                retryable_errors = {
+                    "TIMEOUT_BEFORE",
+                    "DEVICE_UNAVAILABLE",
+                    "TRANSIENT_ERROR",
+                }
+                if (
+                    result.data.get("retryable") or result.error in retryable_errors
+                ) and step.retry_budget > 0:
                     step.retry_budget -= 1
                     step.status = TaskStepStatus.PENDING
                     step.action_id = None
@@ -238,3 +271,25 @@ class TaskGraphExecutor:
             safety_decisions=decisions,
             last_result=last_result,
         )
+
+    @staticmethod
+    def _verify_step(step, result: ToolResult) -> VerificationResult | None:
+        """根据步骤声明的字段验证技能结果，不让 LLM 判定执行是否生效。"""
+
+        if not step.verification:
+            return None
+        for field_name, expected in step.verification.items():
+            observed = result.data.get(field_name)
+            if isinstance(expected, (int, float)) and isinstance(
+                observed, (int, float)
+            ):
+                matches = abs(float(observed) - float(expected)) < 1e-6
+            else:
+                matches = observed == expected
+            if not matches:
+                return VerificationResult(
+                    False,
+                    f"{field_name} mismatch",
+                    observed={field_name: observed},
+                )
+        return VerificationResult(True, "verification passed", observed=result.data)

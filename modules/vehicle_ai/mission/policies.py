@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from modules.vehicle_ai.events.events import EventType, VehicleEvent
 from modules.vehicle_ai.mission.models import Mission, MissionStatus
@@ -12,6 +12,7 @@ class MissionProposal:
     goal: str
     priority: int
     reason: str
+    metadata: dict = field(default_factory=dict)
 
 
 class MissionEventPolicy:
@@ -48,6 +49,22 @@ class MissionEventPolicy:
                 goal="疲劳风险下寻找休息地点并在确认后导航",
                 priority=100,
                 reason="检测到持续高驾驶风险",
+            )
+        if event.type is EventType.CABIN_TEMPERATURE_UNCOMFORTABLE:
+            if "ComfortMission" in active_types:
+                return None
+            temperature = float(event.data.get("temperature_c", 24))
+            target = 24 if temperature > 28 else 22
+            return MissionProposal(
+                mission_type="ComfortMission",
+                goal="将车内温度调整到舒适范围",
+                priority=50,
+                reason="车内温度超出舒适范围",
+                metadata={
+                    "target_temperature_c": target,
+                    "preferred_temperature_c": target,
+                    "preference_source": "comfort_policy",
+                },
             )
         if event.type is EventType.DRIVER_RISK_CHANGED:
             if (

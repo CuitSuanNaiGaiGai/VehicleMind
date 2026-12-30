@@ -35,6 +35,8 @@ class SkillRegistry:
                             "start_navigation",
                             "cancel_navigation",
                         }
+                        else "get_climate_status"
+                        if name in {"set_temperature", "set_ac", "set_fan"}
                         else None
                     ),
                     cancel_supported=name in {"start_navigation", "set_window"},

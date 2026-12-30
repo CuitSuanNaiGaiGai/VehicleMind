@@ -141,6 +141,25 @@ Mission 评测使用 `modules.vehicle_ai.evaluation.closed_loop.mission_runner` 
 
 Mission 结果单独统计 Mission Creation Rate、Mission Acceptance Rate、Mission Success Rate、Mission Cancellation Rate、Mission Recovery Rate、Replanning Success Rate、Safety Interception Rate、Duplicate Mission Count 和 User Intervention Rate。它们与普通 Agent 对话和 v1.1 闭环结果使用独立分母。
 
+## ComfortMission 评测
+
+ComfortMission 使用 `modules.vehicle_ai.evaluation.closed_loop.comfort_runner` 和 `scenarios/robotics_agent/comfort_v1.yaml`。当前协议包含 10 个确定性场景，覆盖：
+
+- 高温和低温观测触发主动建议
+- 用户明确调温请求
+- 当前座舱目标温度作为候选偏好证据
+- 同类 Mission 去重
+- 正常读取、设置和目标温度回读
+- 只读查询失败后的有限重试
+- 写动作执行前失败后的有限重试
+- 重试预算耗尽后的失败停止
+- 写动作结果未知后的等待核验
+- 回读目标不匹配
+
+每个场景都通过实际 `MissionManager`、`TaskGraphExecutor`、`SkillRegistry`、`SafetySupervisor` 和本地模拟或内存工具后端运行。显式用户调温路径复用正常 LangGraph tool call，并在 `set_temperature` 调用处创建 ComfortMission。主动建议路径需要用户接受后才执行写动作。
+
+只读空调查询进入 TaskGraph 和安全参数检查，但不创建写动作的 ActionLifecycle 记录。`set_temperature` 的 ActionLifecycle 记录保留 action_id、世界版本、幂等键和最终状态。评测结果只说明本地模拟执行器的任务行为，不能推导真实车辆控制能力或空调执行成功率。
+
 ## LLM 评测边界
 
 ## Deterministic Fault Injection 评测

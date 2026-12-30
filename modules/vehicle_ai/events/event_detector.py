@@ -367,6 +367,22 @@ class EventDetector:
                 )
             )
 
+        elif change.field == "cabin_temperature_c":
+            temperature = float(new_value)
+            if temperature > 28 or temperature < 18:
+                events.append(
+                    VehicleEvent(
+                        type=EventType.CABIN_TEMPERATURE_UNCOMFORTABLE,
+                        priority=EventPriority.MEDIUM,
+                        source="vehicle_state",
+                        message="Cabin temperature is outside the comfort range.",
+                        data={
+                            "temperature_c": temperature,
+                            "direction": "HOT" if temperature > 28 else "COLD",
+                        },
+                    )
+                )
+
         # ----------------------------------------------------
         # Notice:
         #

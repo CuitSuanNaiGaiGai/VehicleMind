@@ -30,6 +30,7 @@ class RoboticsAgentMethods:
     task: Any
     _robotics_pending_actions: dict[str, str]
     mission_manager: Any | None
+    comfort_mission_executor: Any | None
     skill_executor: SkillExecutor | None
     execution_monitor: ExecutionMonitor | None
 
@@ -104,6 +105,12 @@ class RoboticsAgentMethods:
         executor = self._robotics_executor()
         if executor is None:
             return None
+        if name == "set_temperature":
+            mission_executor = getattr(self, "comfort_mission_executor", None)
+            if mission_executor is not None:
+                return mission_executor(
+                    float(arguments["temperature_c"]), user_intent=user_intent
+                )
         if name == "start_navigation":
             pending = self.pending_actions.get()
             candidate = self.plan_flow.candidate_for(

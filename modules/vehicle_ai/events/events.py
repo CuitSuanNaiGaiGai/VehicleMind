@@ -52,6 +52,8 @@ class EventType(StrEnum):
 
     NAVIGATION_STATE_CHANGED = "NAVIGATION_STATE_CHANGED"
 
+    CABIN_TEMPERATURE_UNCOMFORTABLE = "CABIN_TEMPERATURE_UNCOMFORTABLE"
+
     # --------------------------------------------------------
     # Human interaction
     # --------------------------------------------------------
